@@ -11,7 +11,7 @@
     <!-- الألوان: Theme.cs بيبدّلها حسب وضع ويندوز (فاتح/داكن) -->
     <SolidColorBrush x:Key="Surface" Color="#FAFAFA"/>
     <SolidColorBrush x:Key="AccentText" Color="#8A5A00"/>
-    <SolidColorBrush x:Key="Bar" Color="#C8CCD1"/>
+    <SolidColorBrush x:Key="Bar" Color="#9AA1AA"/>
     <SolidColorBrush x:Key="Track" Color="#EDEDED"/>
     <SolidColorBrush x:Key="Selected" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="Raised" Color="#F6F8FA"/>

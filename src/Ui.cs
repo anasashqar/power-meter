@@ -117,7 +117,7 @@ namespace PowerMeter
                 S("Surface", "#FAFAFA"); S("Raised", "#F0F0F0"); S("Ink", "#1B1C1E"); S("Muted", "#6A6E75");
                 S("Line", "#17000000"); S("LineStrong", "#3D000000"); S("Hover", "#0F000000"); S("Edge", "#2E000000");
                 S("Accent", "#E39B0B"); S("AccentText", "#8A5A00"); S("AccentInk", "#1B1C1E"); S("AccentSoft", "#26E39B0B"); S("AccentMid", "#8CE39B0B");
-                S("Warn", "#C0392B"); S("Bar", "#C8CCD1"); S("Track", "#EDEDED"); S("Selected", "#FFFFFF");
+                S("Warn", "#C0392B"); S("Bar", "#9AA1AA"); S("Track", "#EDEDED"); S("Selected", "#FFFFFF");
                 S("CCpu", "#E39B0B"); S("CGpu", "#8B6FCB"); S("COth", "#A3ABB5"); S("CChg", "#3E9B5F");
             }
             else
@@ -125,7 +125,7 @@ namespace PowerMeter
                 S("Surface", "#202020"); S("Raised", "#2A2A2A"); S("Ink", "#F2F2F2"); S("Muted", "#A6A6A6");
                 S("Line", "#1AFFFFFF"); S("LineStrong", "#4DFFFFFF"); S("Hover", "#12FFFFFF"); S("Edge", "#2EFFFFFF");
                 S("Accent", "#FFB938"); S("AccentText", "#FFC965"); S("AccentInk", "#1B1B1B"); S("AccentSoft", "#2EFFB938"); S("AccentMid", "#80FFB938");
-                S("Warn", "#FF7B6B"); S("Bar", "#565B61"); S("Track", "#2C2C2C"); S("Selected", "#3D3D3D");
+                S("Warn", "#FF7B6B"); S("Bar", "#6E747B"); S("Track", "#2C2C2C"); S("Selected", "#3D3D3D");
                 S("CCpu", "#FFB938"); S("CGpu", "#A891E8"); S("COth", "#8F99A5"); S("CChg", "#5CC47E");
             }
             Changed?.Invoke();
