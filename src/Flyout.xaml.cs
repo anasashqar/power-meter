@@ -201,7 +201,7 @@ namespace PowerMeter
                 CostLine.Inlines.Add(new Run(" بالساعة"));
                 if (high) CostLine.Inlines.Add(new Run("  ·  سحب عالي") { Foreground = Theme.B("Warn") });
             }
-            bool showEst = !start && (acc == "approx" || acc == "good");
+            bool showEst = !start && !onBat && (acc == "approx" || acc == "good");   // على البطارية القراءة مقاسة
             EstTag.Visibility = showEst ? Visibility.Visible : Visibility.Collapsed;
             EstTag.ToolTip = note;
 
