@@ -47,7 +47,7 @@
         <!-- الرقم الكبير -->
         <Grid Margin="20,8,20,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel x:Name="Hero" Background="Transparent" ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="20000">
+          <StackPanel>
             <StackPanel Orientation="Horizontal">
               <TextBlock x:Name="Watts" Style="{StaticResource Num}" FontSize="64" FontWeight="SemiBold" Text="–"
                          LineHeight="66" LineStackingStrategy="BlockLineHeight" FlowDirection="LeftToRight"/>
@@ -55,9 +55,17 @@
             </StackPanel>
             <TextBlock x:Name="CostLine" Margin="0,0,0,0" FontSize="13.5" Foreground="{DynamicResource Muted}" Text="يبدأ القياس…"/>
           </StackPanel>
+          <Border x:Name="EstTag" Grid.Column="1" VerticalAlignment="Top" Margin="0,16,0,0" Height="22" CornerRadius="11"
+                  BorderThickness="1" BorderBrush="{DynamicResource LineStrong}" Padding="9,0" Visibility="Collapsed" Background="Transparent">
+            <TextBlock Text="تقدير" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,1"/>
+          </Border>
         </Grid>
 
-        <local:TraceChart x:Name="Trace" Height="96" Margin="20,12,20,0" FlowDirection="LeftToRight"/>
+        <local:TraceChart x:Name="Trace" Height="84" Margin="20,10,20,0" FlowDirection="LeftToRight"/>
+
+        <!-- توزيع السحب -->
+        <Grid x:Name="SplitBar" Height="4" Margin="20,12,20,0"/>
+        <WrapPanel x:Name="Legend" Margin="20,7,20,0"/>
 
         <!-- اليوم / الشهر / توقع الشهر -->
         <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,0"/>

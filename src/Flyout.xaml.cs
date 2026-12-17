@@ -55,7 +55,7 @@ namespace PowerMeter
                 a.Handled = true;
             };
             SizeChanged += (s, a) => Place();
-            Theme.Changed += () => { if (IsVisible) Refresh(); };
+            Theme.Changed += () => { splitKey = null; if (IsVisible) Refresh(); };
         }
 
         /* ═════════ الظهور: بالزاوية فوق الساعة، زي نوافذ ويندوز ═════════ */
@@ -201,10 +201,12 @@ namespace PowerMeter
                 CostLine.Inlines.Add(new Run(" بالساعة"));
                 if (high) CostLine.Inlines.Add(new Run("  ·  سحب عالي") { Foreground = Theme.B("Warn") });
             }
-            // التفاصيل التقنية (وين بيروح السحب، ودقّته) بتلميح على الرقم بس
-            Hero.ToolTip = start || stale ? null : Breakdown(cpu, gpu, oth, chg, onBat, note);
+            bool showEst = !start && !onBat && (acc == "approx" || acc == "good");   // على البطارية القراءة مقاسة
+            EstTag.Visibility = showEst ? Visibility.Visible : Visibility.Collapsed;
+            EstTag.ToolTip = note;
 
             Trace.Set(pts, now);
+            Split(start || stale ? 0 : cpu, gpu, start || stale ? 0 : oth, chg);
 
             // الأرقام التلاتة
             double dayCost = sum.TodayWh / 1000 * s.Price, monCost = sum.MonthWh / 1000 * s.Price;
@@ -272,22 +274,55 @@ namespace PowerMeter
                 return;
             }
             double left = budget - spent;
-            var ui = (FontFamily)FindResource("UiFont");
-            tb.Inlines.Add(new Run(left >= 0 ? "باقي " : "زيادة ") { FontFamily = ui });
+            tb.Inlines.Add(new Run(left >= 0 ? "باقي " : "زيادة ") { FontFamily = (FontFamily)FindResource("UiFont") });
             tb.Inlines.Add(new Run(Fmt.Cost(Math.Abs(left)) + " " + cur));
             if (spent / budget >= 0.9) tb.Foreground = Theme.B("Warn"); else tb.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             owner.ToolTip = label + " " + Fmt.Money(budget, cur) + "\n" + kwh + (extra != null ? "\n" + extra : "");
         }
 
-        static string Breakdown(double cpu, double gpu, double oth, double chg, bool onBat, string note)
+        /* ═════════ توزيع السحب: شريط رفيع + مفتاح ═════════ */
+        static readonly (string key, string name, string brush, double min)[] Parts =
         {
-            string L(string name, double w) => name + "  " + Fmt.LRE + Fmt.W(w) + Fmt.PDF + " واط";
-            var lines = new List<string> { L("المعالج", cpu) };
-            if (gpu >= 0.05) lines.Add(L("كرت الشاشة", gpu));
-            lines.Add(L("الشاشة والقطع", oth));
-            if (chg >= 0.5) lines.Add(L("شحن البطارية", chg));
-            lines.Add(onBat ? "مقاس من البطارية" : "تقدير: " + note);
-            return string.Join("\n", lines);
+            ("cpu", "المعالج", "CCpu", 0.05), ("gpu", "كرت الشاشة", "CGpu", 0.05), ("oth", "الشاشة والقطع", "COth", 0.05), ("chg", "شحن البطارية", "CChg", 0.5),
+        };
+        string splitKey;
+
+        void Split(double cpu, double gpu, double oth, double chg)
+        {
+            double[] v = { cpu, gpu, oth, chg };
+            var on = Enumerable.Range(0, 4).Where(i => v[i] >= Parts[i].min).ToList();
+            string key = string.Join(",", on);
+            if (key != splitKey)
+            {
+                splitKey = key;
+                SplitBar.Children.Clear(); SplitBar.ColumnDefinitions.Clear(); Legend.Children.Clear();
+                if (on.Count == 0) { SplitBar.Children.Add(new Border { Background = Theme.B("Line") }); }
+                int c = 0;
+                foreach (int i in on)
+                {
+                    if (c > 0) SplitBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
+                    SplitBar.ColumnDefinitions.Add(new ColumnDefinition());
+                    var seg = new Border { Background = Theme.B(Parts[i].brush), Tag = i };
+                    Grid.SetColumn(seg, SplitBar.ColumnDefinitions.Count - 1);
+                    SplitBar.Children.Add(seg); c++;
+
+                    var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 0), Tag = i };
+                    item.Children.Add(new Rectangle { Width = 7, Height = 7, Fill = Theme.B(Parts[i].brush), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 6, 0) });
+                    item.Children.Add(new TextBlock { Text = Parts[i].name, FontSize = 12, Foreground = Theme.B("Muted"), VerticalAlignment = VerticalAlignment.Center });
+                    item.Children.Add(new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("NumFont") });
+                    Legend.Children.Add(item);
+                }
+            }
+            int col = 0;
+            foreach (int i in on)
+            {
+                SplitBar.ColumnDefinitions[col].Width = new GridLength(Math.Max(0.01, v[i]), GridUnitType.Star);
+                col += 2;
+            }
+            foreach (Border seg in SplitBar.Children.OfType<Border>().Where(b => b.Tag is int))
+                seg.ToolTip = Parts[(int)seg.Tag].name + " · " + Fmt.LRE + Fmt.W(v[(int)seg.Tag]) + Fmt.PDF + " واط";
+            foreach (StackPanel item in Legend.Children)
+                ((TextBlock)item.Children[2]).Text = Fmt.W(v[(int)item.Tag]);
         }
 
         /* صف البرنامج: أيقونته الحقيقية، اسمه، حصته، وشريط رفيع تحت */
