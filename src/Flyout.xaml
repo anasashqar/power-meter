@@ -47,7 +47,7 @@
         <!-- الرقم الكبير -->
         <Grid Margin="20,8,20,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel>
+          <StackPanel x:Name="Hero" Background="Transparent" ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="20000">
             <StackPanel Orientation="Horizontal">
               <TextBlock x:Name="Watts" Style="{StaticResource Num}" FontSize="64" FontWeight="SemiBold" Text="–"
                          LineHeight="66" LineStackingStrategy="BlockLineHeight" FlowDirection="LeftToRight"/>
@@ -55,17 +55,9 @@
             </StackPanel>
             <TextBlock x:Name="CostLine" Margin="0,0,0,0" FontSize="13.5" Foreground="{DynamicResource Muted}" Text="يبدأ القياس…"/>
           </StackPanel>
-          <Border x:Name="EstTag" Grid.Column="1" VerticalAlignment="Top" Margin="0,16,0,0" Height="22" CornerRadius="11"
-                  BorderThickness="1" BorderBrush="{DynamicResource LineStrong}" Padding="9,0" Visibility="Collapsed" Background="Transparent">
-            <TextBlock Text="تقدير" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,1"/>
-          </Border>
         </Grid>
 
-        <local:TraceChart x:Name="Trace" Height="84" Margin="20,10,20,0" FlowDirection="LeftToRight"/>
-
-        <!-- توزيع السحب -->
-        <Grid x:Name="SplitBar" Height="4" Margin="20,12,20,0"/>
-        <WrapPanel x:Name="Legend" Margin="20,7,20,0"/>
+        <local:TraceChart x:Name="Trace" Height="96" Margin="20,12,20,0" FlowDirection="LeftToRight"/>
 
         <!-- اليوم / الشهر / توقع الشهر -->
         <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,0"/>
@@ -75,22 +67,12 @@
             <TextBlock Text="اليوم" Style="{StaticResource Label}"/>
             <TextBlock x:Name="DayCost" Style="{StaticResource Num}" FontSize="20" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
             <TextBlock x:Name="DayKwh" Style="{StaticResource Num}" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
-            <Grid x:Name="DayBud" Height="3" Margin="0,7,0,0" Visibility="Collapsed">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="0*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-              <Border x:Name="DayBudFill" Background="{DynamicResource Accent}"/>
-              <Border Grid.Column="1" Background="{DynamicResource Line}"/>
-            </Grid>
           </StackPanel>
           <Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Line}">
             <StackPanel x:Name="KMon" Margin="12,12,8,13">
               <TextBlock Text="الشهر" Style="{StaticResource Label}"/>
               <TextBlock x:Name="MonCost" Style="{StaticResource Num}" FontSize="20" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
               <TextBlock x:Name="MonKwh" Style="{StaticResource Num}" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
-              <Grid x:Name="MonBud" Height="3" Margin="0,7,0,0" Visibility="Collapsed">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="0*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-                <Border x:Name="MonBudFill" Background="{DynamicResource Accent}"/>
-                <Border Grid.Column="1" Background="{DynamicResource Line}"/>
-              </Grid>
             </StackPanel>
           </Border>
           <Border Grid.Column="2" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Line}">
