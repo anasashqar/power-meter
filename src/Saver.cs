@@ -10,7 +10,7 @@ namespace PowerMeter
         [DllImport("powrprof.dll")] static extern uint PowerGetEffectiveOverlayScheme(out Guid g);
         [DllImport("powrprof.dll")] static extern uint PowerSetActiveOverlayScheme(ref Guid g);
         static readonly Guid Efficient = new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a");
-        public const int Bright = 40;
+        static int Target(int b) => Math.Max(10, (int)Math.Round(b * 0.6));      // 40% أقل من الحالية
 
         public static bool Set(Engine e, bool on)
         {
@@ -19,25 +19,24 @@ namespace PowerMeter
             {
                 try
                 {
-                    if (PowerGetEffectiveOverlayScheme(out var cur) == 0 && cur != Efficient) s.SaverPrevOverlay = cur.ToString();
+                    s.SaverPrevOverlay = PowerGetEffectiveOverlayScheme(out var cur) == 0 ? cur.ToString() : null;
                     var g = Efficient; any |= PowerSetActiveOverlayScheme(ref g) == 0;
                 }
                 catch (Exception ex) { Engine.Log("saver overlay: " + ex.Message); }
                 int b = GetBright();
-                if (b > Bright && SetBright(Bright)) { s.SaverPrevBright = b; any = true; }
-                else if (b >= 0) { s.SaverPrevBright = -1; any = true; }
+                s.SaverPrevBright = -1;
+                if (b > 12 && SetBright(Target(b))) { s.SaverPrevBright = b; any = true; }
                 if (!any) return false;
             }
             else
             {
                 try
                 {
-                    var g = Guid.TryParse(s.SaverPrevOverlay ?? "", out var p) ? p : Guid.Empty;
-                    PowerSetActiveOverlayScheme(ref g);
+                    if (Guid.TryParse(s.SaverPrevOverlay ?? "", out var g)) PowerSetActiveOverlayScheme(ref g);
                 }
                 catch { }
                 // الإضاءة بترجع بس إذا ما غيّرتها إنت بعد التوفير
-                if (s.SaverPrevBright >= 0 && Math.Abs(GetBright() - Bright) <= 2) SetBright(s.SaverPrevBright);
+                if (s.SaverPrevBright >= 0 && Math.Abs(GetBright() - Target(s.SaverPrevBright)) <= 2) SetBright(s.SaverPrevBright);
                 s.SaverPrevBright = -1; s.SaverPrevOverlay = null;
             }
             s.SaverOn = on;
