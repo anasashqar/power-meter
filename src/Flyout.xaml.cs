@@ -363,6 +363,8 @@ namespace PowerMeter
         }
 
         /* ═════════ التوفير ═════════ */
+        public void OpenSettings() { Open(); ShowSettings(true); }
+
         public void ToggleSaver()
         {
             bool want = !e.S.SaverOn;

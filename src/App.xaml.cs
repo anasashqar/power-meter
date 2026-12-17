@@ -32,6 +32,8 @@ namespace PowerMeter
             new Thread(() => { while (wake.WaitOne()) Dispatcher.BeginInvoke(new Action(() => flyout.Open())); }) { IsBackground = true }.Start();
 
             DispatcherUnhandledException += (s, e) => { Engine.Log(e.Exception.ToString()); e.Handled = true; };
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Engine.Log("crash: " + e.ExceptionObject);
+            Engine.Log("start " + string.Join(" ", args.Args));
             Theme.Init();
             engine = new Engine();
             if (!engine.S.Initialized) { AutoStart.Enabled = true; engine.S.Initialized = true; engine.SaveSettings(); }
@@ -44,7 +46,7 @@ namespace PowerMeter
 
             engine.Ticked += () => Dispatcher.BeginInvoke(new Action(OnTick));
             engine.Start();
-            SessionEnding += (s, e) => engine.Save();
+            SessionEnding += (s, e) => { Engine.Log("exit: windows " + e.ReasonSessionEnding); engine.Save(); };
 
             if (!args.Args.Contains("--tray")) Dispatcher.BeginInvoke(new Action(() => flyout.Open()));
         }
@@ -111,20 +113,26 @@ namespace PowerMeter
         }
 
         /* قائمة الكبسة اليمين: نافذة مخفية بتاخد التركيز عشان القائمة تسكّر لما تكبس برّا */
+        MenuItem miNow;
         void ShowMenu()
         {
             if (menu == null)
             {
                 menu = new ContextMenu { Placement = PlacementMode.AbsolutePoint };
+                // سطر الحالة: الرقم الحالي وتكلفة اليوم (للقراءة بس)
+                miNow = new MenuItem { IsHitTestVisible = false, Focusable = false, FontSize = 12.5 };
+                miNow.SetResourceReference(Control.ForegroundProperty, "Muted");
                 var open = new MenuItem { Header = "فتح العداد", FontWeight = FontWeights.SemiBold };
                 open.Click += (s, e) => flyout.Open();
+                var settings = new MenuItem { Header = "الإعدادات" };
+                settings.Click += (s, e) => flyout.OpenSettings();
+                miSaver = new MenuItem { Header = "توفير الطاقة", IsCheckable = true };
+                miSaver.Click += (s, e) => flyout.ToggleSaver();
                 miAuto = new MenuItem { Header = "يشتغل مع ويندوز", IsCheckable = true };
                 miAuto.Click += (s, e) => AutoStart.Enabled = miAuto.IsChecked;
-                miSaver = new MenuItem { Header = "توفير", IsCheckable = true };
-                miSaver.Click += (s, e) => flyout.ToggleSaver();
-                var quit = new MenuItem { Header = "إيقاف العداد" };
-                quit.Click += (s, e) => Quit();
-                menu.Items.Add(open); menu.Items.Add(miSaver); menu.Items.Add(miAuto); menu.Items.Add(new Separator()); menu.Items.Add(quit);
+                var quit = new MenuItem { Header = "إغلاق العداد" };
+                quit.Click += (s, e) => { Engine.Log("exit: menu"); Quit(); };
+                foreach (var it in new Control[] { miNow, new Separator(), open, settings, new Separator(), miSaver, miAuto, new Separator(), quit }) menu.Items.Add(it);
                 menu.Closed += (s, e) => menuHost.Hide();
                 menuHost = new Window
                 {
@@ -133,6 +141,12 @@ namespace PowerMeter
                 };
             }
             flyout.Dismiss();
+            double w; string mode; Summary sum;
+            lock (engine.Gate) { w = engine.TotalW; mode = engine.Mode; sum = engine.Summarize(); }
+            string today = Fmt.Money(sum.TodayWh / 1000 * engine.S.Price, engine.S.Currency);
+            miNow.Header = mode == "start" ? "يبدأ القياس…"
+                : mode == "battery" ? "من البطارية، التكلفة واقفة · اليوم " + today
+                : Fmt.LRE + Fmt.W(w) + Fmt.PDF + " واط · اليوم " + today;
             miAuto.IsChecked = AutoStart.Enabled; miSaver.IsChecked = engine.S.SaverOn;
             menuHost.Show(); menuHost.Activate();
             var p = System.Windows.Forms.Control.MousePosition;
