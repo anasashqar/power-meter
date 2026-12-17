@@ -133,7 +133,7 @@ namespace PowerMeter
                         : wh <= 0 ? span + "\nما في سحب من الكهربا"
                         : span + (h == nowH ? "، لسا ما خلصت" : "") + "\n" + Fmt.Money(wh / 1000 * s.Price, cur) + " · " + Fmt.LRE + wh.ToString(wh < 10 ? "0.0" : "0", C) + " Wh" + Fmt.PDF
                           + (sec > 60 ? "\nمتوسط " + Fmt.LRE + Fmt.W(wh * 3600 / sec) + Fmt.PDF + " واط على " + Fmt.LRE + Math.Round(sec / 60).ToString(C) + Fmt.PDF + " دقيقة" : "");
-                    list.Add(new Bar { Label = h.ToString(C), ShowLabel = h % 3 == 0 || h == nowH, Wh = wh, Current = h == nowH, Pre = pre, Tip = tip });
+                    list.Add(new Bar { Label = h.ToString(C), ShowLabel = h == nowH || (h % 3 == 0 && Math.Abs(h - nowH) > 1), Wh = wh, Current = h == nowH, Pre = pre, Tip = tip });
                 }
                 Bars.Set(list, 40);
             }
