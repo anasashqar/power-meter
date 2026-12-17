@@ -40,6 +40,7 @@ namespace PowerMeter
         public double TodayWh, TodayAvgW, TodayPeak, MonthWh;
         public List<DayRow> Days = new List<DayRow>();
         public double? ForecastWh; public double ForecastAvgW, ForecastHours; public int FullDays;
+        public double[] HourWh = new double[24], HourSec = new double[24];
         public List<KeyValuePair<string, double>> AppsToday = new List<KeyValuePair<string, double>>();
     }
 
@@ -255,7 +256,11 @@ namespace PowerMeter
                 string day = kv.Key.Substring(0, 10); var h = kv.Value;
                 dayWh.TryGetValue(day, out var w); dayWh[day] = w + h.Wh;
                 daySec.TryGetValue(day, out var sc); daySec[day] = sc + h.Sec;
-                if (day == dk) { r.TodayWh += h.Wh; tSec += h.Sec; r.TodayPeak = Math.Max(r.TodayPeak, h.Peak); }
+                if (day == dk)
+                {
+                    r.TodayWh += h.Wh; tSec += h.Sec; r.TodayPeak = Math.Max(r.TodayPeak, h.Peak);
+                    if (int.TryParse(kv.Key.Substring(11, 2), out int hr) && hr >= 0 && hr < 24) { r.HourWh[hr] += h.Wh; r.HourSec[hr] += h.Sec; }
+                }
                 if (kv.Key.StartsWith(mk, StringComparison.Ordinal)) r.MonthWh += h.Wh;
             }
             r.TodayAvgW = tSec > 0 ? r.TodayWh * 3600 / tSec : 0;

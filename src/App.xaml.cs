@@ -62,7 +62,7 @@ namespace PowerMeter
                 foreach (var dark in new[] { false, true })
                 {
                     Theme.Force = dark; Theme.Apply();
-                    for (int p = 0; p < 3; p++) flyout.Snap(Path.Combine(dir, (dark ? "dark" : "light") + p + ".png"), p);
+                    for (int p = 0; p < 4; p++) flyout.Snap(Path.Combine(dir, (dark ? "dark" : "light") + p + ".png"), p);
                 }
             }
             catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "shot-error.txt"), ex.ToString()); }

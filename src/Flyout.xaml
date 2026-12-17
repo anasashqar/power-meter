@@ -105,16 +105,17 @@
 
         <!-- البرامج / آخر 14 يوم -->
         <Border Margin="20,14,20,0" Padding="3" CornerRadius="17" BorderThickness="1" BorderBrush="{DynamicResource Line}">
-          <UniformGrid Columns="2">
+          <UniformGrid Columns="3">
             <RadioButton x:Name="SegApps" Content="البرامج" IsChecked="True" GroupName="view" Style="{StaticResource Seg}"/>
-            <RadioButton x:Name="SegDays" Content="آخر 14 يوم" GroupName="view" Style="{StaticResource Seg}"/>
+            <RadioButton x:Name="SegHours" Content="اليوم" GroupName="view" Style="{StaticResource Seg}"/>
+            <RadioButton x:Name="SegDays" Content="14 يوم" GroupName="view" Style="{StaticResource Seg}"/>
           </UniformGrid>
         </Border>
         <Grid Margin="20,14,20,18" Height="132">
           <StackPanel x:Name="AppsList"/>
           <TextBlock x:Name="AppsEmpty" Text="بتظهر البرامج بعد دقيقة قياس" FontSize="13" Foreground="{DynamicResource Muted}"
                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          <local:DaysChart x:Name="Days" Visibility="Collapsed" FlowDirection="LeftToRight"/>
+          <local:BarsChart x:Name="Bars" Visibility="Collapsed" FlowDirection="LeftToRight"/>
         </Grid>
       </StackPanel>
 

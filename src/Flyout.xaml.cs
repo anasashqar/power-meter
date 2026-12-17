@@ -44,8 +44,9 @@ namespace PowerMeter
             KFc.MouseLeftButtonUp += (s, a) => ShowSettings(true, focusHours: true);
             FCur.TextChanged += (s, a) => Units();
             LnkData.Click += (s, a) => Process.Start("explorer.exe", "\"" + Engine.Dir + "\"");
-            SegApps.Checked += (s, a) => View(true);
-            SegDays.Checked += (s, a) => View(false);
+            SegApps.Checked += (s, a) => View(0);
+            SegHours.Checked += (s, a) => View(1);
+            SegDays.Checked += (s, a) => View(2);
             Deactivated += (s, a) => Dismiss();
             PreviewKeyDown += (s, a) =>
             {
@@ -90,12 +91,62 @@ namespace PowerMeter
             if (wa.Left > 0) Left = wa.Left;         // شريط المهام يسار
         }
 
-        void View(bool apps)
+        int view; Summary last;
+
+        void View(int v)
         {
             if (AppsList == null) return;
-            AppsList.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
-            Days.Visibility = apps ? Visibility.Collapsed : Visibility.Visible;
-            AppsEmpty.Visibility = apps && AppsList.Children.OfType<Grid>().All(g => g.Visibility != Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+            view = v;
+            AppsList.Visibility = v == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Bars.Visibility = v == 0 ? Visibility.Collapsed : Visibility.Visible;
+            AppsEmpty.Visibility = v == 0 && AppsList.Children.OfType<Grid>().All(g => g.Visibility != Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+            if (v > 0 && last != null) FillBars(last);
+        }
+
+        /* الأعمدة: «اليوم» بالساعة، أو آخر 14 يوم */
+        void FillBars(Summary sum)
+        {
+            var s = e.S; string cur = s.Currency; var C = CultureInfo.InvariantCulture;
+            var list = new List<Bar>();
+            if (view == 2)
+            {
+                int first = sum.Days.FindIndex(x => x.Wh > 0);
+                for (int i = 0; i < sum.Days.Count; i++)
+                {
+                    var d = sum.Days[i]; bool today = i == sum.Days.Count - 1, pre = first < 0 || i < first;
+                    string date = Fmt.LRE + d.Date.Day.ToString(C) + Fmt.PDF + " " + Fmt.Months[d.Date.Month - 1];
+                    string tip = pre ? date + "\nقبل ما يبدأ العداد"
+                        : date + (today ? "، لسا ما خلص" : "") + "\n" + Fmt.Money(d.Wh / 1000 * s.Price, cur) + " · " + Fmt.LRE + Fmt.Kwh(d.Wh) + " kWh" + Fmt.PDF
+                          + (d.AvgW > 0 ? "\nمتوسط " + Fmt.LRE + Fmt.W(d.AvgW) + Fmt.PDF + " واط" : "");
+                    list.Add(new Bar { Label = d.Date.Day.ToString(C), Wh = d.Wh, Current = today, Pre = pre, Tip = tip });
+                }
+                Bars.Set(list, 300);
+            }
+            else
+            {
+                int nowH = DateTime.Now.Hour;
+                for (int h = 0; h < 24; h++)
+                {
+                    bool pre = h > nowH; double wh = sum.HourWh[h], sec = sum.HourSec[h];
+                    string span = Fmt.LRE + h.ToString("00", C) + ":00 – " + ((h + 1) % 24).ToString("00", C) + ":00" + Fmt.PDF;
+                    string tip = pre ? span + "\nلسا ما إجت"
+                        : wh <= 0 ? span + "\nما في سحب من الكهربا"
+                        : span + (h == nowH ? "، لسا ما خلصت" : "") + "\n" + Fmt.Money(wh / 1000 * s.Price, cur) + " · " + Fmt.LRE + wh.ToString(wh < 10 ? "0.0" : "0", C) + " Wh" + Fmt.PDF
+                          + (sec > 60 ? "\nمتوسط " + Fmt.LRE + Fmt.W(wh * 3600 / sec) + Fmt.PDF + " واط على " + Fmt.LRE + Math.Round(sec / 60).ToString(C) + Fmt.PDF + " دقيقة" : "");
+                    list.Add(new Bar { Label = h.ToString(C), ShowLabel = h % 3 == 0 || h == nowH, Wh = wh, Current = h == nowH, Pre = pre, Tip = tip });
+                }
+                Bars.Set(list, 40);
+            }
+        }
+
+        /* المبلغ: الرقم بخطه، والعملة أصغر وباهتة */
+        void Money(TextBlock tb, double x, string cur)
+        {
+            tb.Inlines.Clear();
+            tb.Inlines.Add(new Run(Fmt.Cost(x)));
+            var u = new Run(" " + cur) { FontSize = Math.Round(tb.FontSize * 0.68), FontWeight = FontWeights.Normal };
+            u.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            tb.Inlines.Add(u);
         }
 
         /* ═════════ التحديث (كل ثانيتين والنافذة ظاهرة) ═════════ */
@@ -139,7 +190,8 @@ namespace PowerMeter
             else
             {
                 CostLine.Inlines.Add(new Run("≈ "));
-                CostLine.Inlines.Add(new Run(Fmt.Money(total / 1000 * s.Price, cur)) { Foreground = Theme.B("Ink"), FontWeight = FontWeights.SemiBold });
+                CostLine.Inlines.Add(new Run(Fmt.Cost(total / 1000 * s.Price)) { Foreground = Theme.B("Ink"), FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("NumFont") });
+                CostLine.Inlines.Add(new Run(" " + cur));
                 CostLine.Inlines.Add(new Run(" بالساعة"));
                 if (high) CostLine.Inlines.Add(new Run("  ·  سحب عالي") { Foreground = Theme.B("Warn") });
             }
@@ -152,15 +204,15 @@ namespace PowerMeter
 
             // الأرقام التلاتة
             double dayCost = sum.TodayWh / 1000 * s.Price, monCost = sum.MonthWh / 1000 * s.Price;
-            DayCost.Text = Fmt.Money(dayCost, cur); DayKwh.Text = Fmt.Kwh(sum.TodayWh) + " kWh";
+            Money(DayCost, dayCost, cur); DayKwh.Text = Fmt.Kwh(sum.TodayWh) + " kWh";
             KDay.ToolTip = sum.TodayWh > 0 ? "متوسط " + Fmt.LRE + Fmt.W(sum.TodayAvgW) + Fmt.PDF + " واط · أعلى " + Fmt.LRE + Fmt.W(sum.TodayPeak) + Fmt.PDF + " واط" : null;
-            MonCost.Text = Fmt.Money(monCost, cur); MonKwh.Text = Fmt.Kwh(sum.MonthWh) + " kWh";
+            Money(MonCost, monCost, cur); MonKwh.Text = Fmt.Kwh(sum.MonthWh) + " kWh";
             Budget(DayBud, DayBudFill, dayCost, s.DailyBudget, KDay, "ميزانية اليوم");
             Budget(MonBud, MonBudFill, monCost, s.MonthlyBudget, KMon, "ميزانية الشهر");
             bool fixedHours = sum.ForecastHours > 0;
             if (sum.ForecastWh != null)
             {
-                FcCost.Text = Fmt.Money(sum.ForecastWh.Value / 1000 * s.Price, cur);
+                Money(FcCost, sum.ForecastWh.Value / 1000 * s.Price, cur);
                 FcCost.Foreground = Theme.B("Ink"); FcCost.FontWeight = FontWeights.SemiBold;
                 FcSub.Text = fixedHours ? Hours(sum.ForecastHours) + " باليوم" : Fmt.Kwh(sum.ForecastWh.Value) + " kWh";
                 KFc.ToolTip = (fixedHours
@@ -199,8 +251,8 @@ namespace PowerMeter
                 r.Rest.Width = new GridLength(1 - ratio, GridUnitType.Star);
                 r.Row.ToolTip = name + "\n" + Fmt.Money(a.Value / 1000 * s.Price, cur) + " · " + Fmt.LRE + a.Value.ToString(a.Value < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " Wh" + Fmt.PDF + " اليوم";
             }
-            View(SegApps.IsChecked == true);
-            Days.Set(sum.Days, s.Price, cur);
+            last = sum;
+            View(view);
         }
 
         void Budget(Grid bar, Border fill, double spent, double budget, FrameworkElement owner, string label)
@@ -312,16 +364,24 @@ namespace PowerMeter
             if (IsVisible) Refresh();
         }
 
-        /* ═════════ التصوير (للمراجعة): 0 البرامج، 1 الأيام، 2 الإعدادات ═════════ */
+        /* ═════════ التصوير (للمراجعة): 0 البرامج، 1 اليوم، 2 الأيام، 3 الإعدادات ═════════ */
         public void Snap(string file, int page)
         {
-            if (page == 2) ShowSettings(true, animate: false);
-            else { ShowSettings(false, animate: false); (page == 0 ? SegApps : SegDays).IsChecked = true; Refresh(); }
+            if (page == 3) ShowSettings(true, animate: false);
+            else { ShowSettings(false, animate: false); (page == 0 ? SegApps : page == 1 ? SegHours : SegDays).IsChecked = true; Refresh(); }
             if (!IsVisible) Show();
             UpdateLayout();
             var root = (FrameworkElement)Content; const double sc = 2;
-            var rtb = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * sc), (int)Math.Ceiling(root.ActualHeight * sc), 96 * sc, 96 * sc, PixelFormats.Pbgra32);
-            rtb.Render(root);
+            double w = root.ActualWidth, h = root.ActualHeight;
+            // النافذة RTL بتنعكس وقت العرض، فالتصوير المباشر بيطلع مقلوب: منرجّعه
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.PushTransform(new ScaleTransform(-1, 1, w / 2, 0));
+                dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
+            }
+            var rtb = new RenderTargetBitmap((int)Math.Ceiling(w * sc), (int)Math.Ceiling(h * sc), 96 * sc, 96 * sc, PixelFormats.Pbgra32);
+            rtb.Render(dv);
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
             using (var f = File.Create(file)) enc.Save(f);
         }

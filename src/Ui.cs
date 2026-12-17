@@ -120,7 +120,7 @@ namespace PowerMeter
             else
             {
                 S("Surface", "#1C232B"); S("Raised", "#222A33"); S("Ink", "#E6EBF0"); S("Muted", "#93A0AD");
-                S("Line", "#1FE6EBF0"); S("LineStrong", "#61E6EBF0"); S("Hover", "#14E6EBF0"); S("Edge", "#40000000");
+                S("Line", "#1FE6EBF0"); S("LineStrong", "#61E6EBF0"); S("Hover", "#14E6EBF0"); S("Edge", "#2EFFFFFF");
                 S("Accent", "#3FB6BF"); S("AccentInk", "#0B1519"); S("AccentSoft", "#2B3FB6BF"); S("AccentMid", "#703FB6BF");
                 S("Warn", "#F0A53A"); S("CCpu", "#3FB6BF"); S("CGpu", "#E0807A"); S("COth", "#8DA2B8"); S("CChg", "#6FBF7B");
             }
@@ -140,8 +140,9 @@ namespace PowerMeter
         public TraceChart() { Theme.Changed += InvalidateVisual; }
         public void Set(List<Pt> points, double t) { pts = points; now = t; InvalidateVisual(); }
 
+        // الأرقام لاتينية زي باقي البرنامج. النص RTL: نقطة الرسم هي طرفه اليمين
         FormattedText Text(string s, Brush b, double size = 11.5) =>
-            new FormattedText(s, CultureInfo.GetCultureInfo("ar"), FlowDirection.RightToLeft,
+            new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.RightToLeft,
                 new Typeface((FontFamily)Application.Current.Resources["UiFont"], FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
                 size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip);
 
@@ -164,13 +165,13 @@ namespace PowerMeter
             double yTop = Math.Round(Y(ymax)) + 0.5, yBase = Math.Round(Y(0)) + 0.5;
             dc.DrawLine(new Pen(Theme.B("Line"), 1), new Point(0, yTop), new Point(W, yTop));
             dc.DrawLine(new Pen(Theme.B("LineStrong"), 1), new Point(0, yBase), new Point(W, yBase));
-            var lt = Text(ymax.ToString(CultureInfo.InvariantCulture) + " واط", muted); dc.DrawText(lt, new Point(W - lt.Width, yTop - lt.Height - 1));
-            var l0 = Text("الآن", muted); dc.DrawText(l0, new Point(0, H - l0.Height + 2));
-            var l1 = Text("قبل 10 د", muted); dc.DrawText(l1, new Point(W - l1.Width, H - l1.Height + 2));
+            var lt = Text(ymax.ToString(CultureInfo.InvariantCulture) + " واط", muted); dc.DrawText(lt, new Point(W, yTop - lt.Height - 1));
+            var l0 = Text("الآن", muted); dc.DrawText(l0, new Point(l0.Width, H - l0.Height + 2));
+            var l1 = Text("قبل 10 دقائق", muted); dc.DrawText(l1, new Point(W, H - l1.Height + 2));
 
             if (p.Count == 0)
             {
-                var m = Text("يبدأ القياس…", muted, 13); dc.DrawText(m, new Point((W - m.Width) / 2, (top + yBase - m.Height) / 2));
+                var m = Text("يبدأ القياس…", muted, 13); dc.DrawText(m, new Point((W + m.Width) / 2, (top + yBase - m.Height) / 2));
                 return;
             }
 
@@ -214,13 +215,15 @@ namespace PowerMeter
         }
     }
 
-    /* ───────────────────────── آخر 14 يوم (اليوم شمال) ───────────────────────── */
-    sealed class DaysChart : FrameworkElement
+    /* ───────────────────────── أعمدة: آخر 14 يوم، أو اليوم بالساعة (الأحدث شمال) ───────────────────────── */
+    public sealed class Bar { public string Label, Tip; public double Wh; public bool Current, Pre, ShowLabel = true; }
+
+    sealed class BarsChart : FrameworkElement
     {
-        List<DayRow> days = new List<DayRow>(); double price; string cur = "";
+        List<Bar> bars = new List<Bar>(); double floor = 300; string empty;
         int hover = -1;
 
-        public DaysChart()
+        public BarsChart()
         {
             Theme.Changed += InvalidateVisual;
             ToolTipService.SetInitialShowDelay(this, 150);
@@ -229,41 +232,38 @@ namespace PowerMeter
             MouseLeave += (s, e) => { hover = -1; ToolTip = null; InvalidateVisual(); };
         }
 
-        public void Set(List<DayRow> d, double pricePerKwh, string currency) { days = d; price = pricePerKwh; cur = currency; InvalidateVisual(); }
+        // floor: أعلى المحور ما بينزل عنه، فساعة قياس وحدة ما بتطلع عمود كامل
+        public void Set(List<Bar> b, double floorWh, string emptyText = null)
+        {
+            bars = b; floor = floorWh; empty = emptyText;
+            if (hover >= 0 && hover < bars.Count) ToolTip = bars[hover].Tip;
+            InvalidateVisual();
+        }
 
-        int First => days.FindIndex(x => x.Wh > 0);
-        double ColW => ActualWidth / Math.Max(1, days.Count);
-        // i = 0 الأقدم (يمين) … i = 13 اليوم (شمال)
-        double ColX(int i) => ActualWidth - (i + 1) * ColW;
+        double ColW => ActualWidth / Math.Max(1, bars.Count);
+        double ColX(int i) => ActualWidth - (i + 1) * ColW;          // i = 0 الأقدم (يمين)
 
         void Hover(double x)
         {
-            if (days.Count == 0) return;
-            int i = days.Count - 1 - (int)Math.Floor(x / ColW);
-            i = Math.Max(0, Math.Min(days.Count - 1, i));
+            if (bars.Count == 0) return;
+            int i = Math.Max(0, Math.Min(bars.Count - 1, bars.Count - 1 - (int)Math.Floor(x / ColW)));
             if (i == hover) return;
-            hover = i; InvalidateVisual();
-            var d = days[i]; bool pre = First < 0 || i < First, today = i == days.Count - 1;
-            string date = Fmt.LRE + d.Date.Day.ToString(CultureInfo.InvariantCulture) + Fmt.PDF + " " + Fmt.Months[d.Date.Month - 1];
-            ToolTip = pre ? date + " · قبل التشغيل"
-                : date + (today ? " (لسا ما خلص)" : "") + "\n" + Fmt.Money(d.Wh / 1000 * price, cur) + " · " + Fmt.LRE + Fmt.Kwh(d.Wh) + " kWh" + Fmt.PDF
-                  + (d.AvgW > 0 ? "\nمتوسط " + Fmt.LRE + Fmt.W(d.AvgW) + Fmt.PDF + " واط" : "");
+            hover = i; ToolTip = bars[i].Tip; InvalidateVisual();
         }
 
         protected override void OnRender(DrawingContext dc)
         {
             double W = ActualWidth, H = ActualHeight;
-            if (W <= 0 || H <= 0 || days.Count == 0) return;
-            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, W, H));           // عشان الماوس يلقط بكل المساحة
+            if (W <= 0 || H <= 0 || bars.Count == 0) return;
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, W, H));
             const double label = 20;
-            double area = H - label, gap = 4, cw = ColW;
-            // أعلى المحور ما بينزل عن يوم لابتوب عادي (0.3 kWh)، فساعة وحدة ما بتطلع عمود كامل
-            double max = Math.Max(300, days.Max(d => d.Wh));
-            int first = First;
+            double area = H - label, cw = ColW, gap = Math.Max(2, Math.Min(4, cw * 0.22));
+            double max = Math.Max(floor, bars.Max(d => d.Wh));
             var ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             var tf = new Typeface((FontFamily)Application.Current.Resources["NumFont"], FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var tfB = new Typeface((FontFamily)Application.Current.Resources["NumFont"], FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
             Brush mid = Theme.B("AccentMid"), acc = Theme.B("Accent"), muted = Theme.B("Muted"), ink = Theme.B("Ink"), line = Theme.B("LineStrong");
+            var faded = new SolidColorBrush(((SolidColorBrush)muted).Color) { Opacity = 0.45 }; faded.Freeze();
             var stripes = new LinearGradientBrush
             {
                 MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Repeat,
@@ -274,23 +274,30 @@ namespace PowerMeter
             stripes.GradientStops.Add(new GradientStop(mc, 0.5)); stripes.GradientStops.Add(new GradientStop(mc, 1));
 
             dc.DrawLine(new Pen(Theme.B("Line"), 1), new Point(0, Math.Round(area) + 0.5), new Point(W, Math.Round(area) + 0.5));
-            for (int i = 0; i < days.Count; i++)
+            for (int i = 0; i < bars.Count; i++)
             {
-                var d = days[i]; bool today = i == days.Count - 1, pre = first < 0 || i < first;
+                var d = bars[i];
                 double x = ColX(i) + gap / 2, w = cw - gap;
                 if (i == hover) dc.DrawRectangle(Theme.B("Hover"), null, new Rect(ColX(i), 0, cw, H));
-                if (!pre)
+                if (!d.Pre && d.Wh > 0)
                 {
-                    double h = d.Wh > 0 ? Math.Max(2, d.Wh / max * (area - 4)) : 1;
-                    var r = new Rect(Math.Round(x), Math.Round(area - h), Math.Round(w), Math.Round(h));
-                    if (d.Wh <= 0) dc.DrawRectangle(line, null, r);
-                    else if (today) { dc.DrawRectangle(stripes, null, r); dc.DrawRectangle(acc, null, new Rect(r.X, r.Y, r.Width, Math.Min(2, r.Height))); }
+                    double h = Math.Max(2, d.Wh / max * (area - 4));
+                    var r = new Rect(Math.Round(x), Math.Round(area - h), Math.Max(1, Math.Round(w)), Math.Round(h));
+                    if (d.Current) { dc.DrawRectangle(stripes, null, r); dc.DrawRectangle(acc, null, new Rect(r.X, r.Y, r.Width, Math.Min(2, r.Height))); }
                     else dc.DrawRectangle(mid, null, r);
                 }
-                var t = new FormattedText(d.Date.Day.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    today ? tfB : tf, 11, today ? ink : muted, ppd);
-                if (pre) t.SetForegroundBrush(new SolidColorBrush(((SolidColorBrush)muted).Color) { Opacity = 0.45 });
-                dc.DrawText(t, new Point(ColX(i) + (cw - t.Width) / 2, area + 4));
+                if (d.ShowLabel)
+                {
+                    var t = new FormattedText(d.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, d.Current ? tfB : tf, 11,
+                        d.Current ? ink : d.Pre ? faded : muted, ppd);
+                    dc.DrawText(t, new Point(ColX(i) + (cw - t.Width) / 2, area + 4));
+                }
+            }
+            if (empty != null)
+            {
+                var m = new FormattedText(empty, CultureInfo.InvariantCulture, FlowDirection.RightToLeft,
+                    new Typeface((FontFamily)Application.Current.Resources["UiFont"], FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 13, muted, ppd);
+                dc.DrawText(m, new Point((W + m.Width) / 2, (area - m.Height) / 2));
             }
         }
     }
