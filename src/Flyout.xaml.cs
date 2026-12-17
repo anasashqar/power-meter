@@ -276,9 +276,7 @@ namespace PowerMeter
             tb.Inlines.Add(new Run(left >= 0 ? "باقي " : "زيادة ") { FontFamily = ui });
             tb.Inlines.Add(new Run(Fmt.Cost(Math.Abs(left)) + " " + cur));
             if (spent / budget >= 0.9) tb.Foreground = Theme.B("Warn"); else tb.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            owner.ToolTip = label + " " + Fmt.Money(budget, cur) + "
-" + kwh + (extra != null ? "
-" + extra : "");
+            owner.ToolTip = label + " " + Fmt.Money(budget, cur) + "\n" + kwh + (extra != null ? "\n" + extra : "");
         }
 
         static string Breakdown(double cpu, double gpu, double oth, double chg, bool onBat, string note)
@@ -289,8 +287,7 @@ namespace PowerMeter
             lines.Add(L("الشاشة والقطع", oth));
             if (chg >= 0.5) lines.Add(L("شحن البطارية", chg));
             lines.Add(onBat ? "مقاس من البطارية" : "تقدير: " + note);
-            return string.Join("
-", lines);
+            return string.Join("\n", lines);
         }
 
         /* صف البرنامج: أيقونته الحقيقية، اسمه، حصته، وشريط رفيع تحت */
