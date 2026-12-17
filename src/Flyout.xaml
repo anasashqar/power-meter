@@ -30,12 +30,18 @@
               <TextBlock x:Name="PillText" Margin="7,0,0,1" FontSize="13" VerticalAlignment="Center" Text="يبدأ القياس…"/>
             </StackPanel>
           </Border>
-          <Button x:Name="BtnSettings" HorizontalAlignment="Right" Style="{StaticResource IconButton}" ToolTip="الإعدادات"
-                  AutomationProperties.Name="الإعدادات">
-            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M4,21 V14 M4,10 V3 M12,21 V12 M12,8 V3 M20,21 V16 M20,12 V3 M1,14 H7 M9,8 H15 M17,16 H23"/>
-          </Button>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <ToggleButton x:Name="BtnSaver" Style="{StaticResource IconToggle}" AutomationProperties.Name="توفير" Margin="0,0,2,0">
+              <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                    StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                    Data="M4,20 C4,11 10,5 20,4 C20,14 14,20 5,20 M4,20 L13,11"/>
+            </ToggleButton>
+            <Button x:Name="BtnSettings" Style="{StaticResource IconButton}" ToolTip="الإعدادات" AutomationProperties.Name="الإعدادات">
+              <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M4,21 V14 M4,10 V3 M12,21 V12 M12,8 V3 M20,21 V16 M20,12 V3 M1,14 H7 M9,8 H15 M17,16 H23"/>
+            </Button>
+          </StackPanel>
         </Grid>
 
         <!-- الرقم الكبير -->
@@ -138,7 +144,22 @@
             </StackPanel>
           </Grid>
 
-          <Grid Margin="0,16,0,0">
+          <StackPanel Margin="0,18,0,0">
+            <TextBlock Text="ساعات الكهربا باليوم" Style="{StaticResource Label}" Margin="0,0,0,6"
+                       ToolTip="للتوقع. «تلقائي» بيحسب من أيامك الماضية"/>
+            <Border Padding="3" CornerRadius="17" BorderThickness="1" BorderBrush="{DynamicResource Line}">
+              <UniformGrid x:Name="FHours" Columns="6">
+                <RadioButton Content="تلقائي" Tag="0" GroupName="hrs" Style="{StaticResource Seg}"/>
+                <RadioButton Content="4" Tag="4" GroupName="hrs" Style="{StaticResource Seg}" FontFamily="{StaticResource NumFont}"/>
+                <RadioButton Content="6" Tag="6" GroupName="hrs" Style="{StaticResource Seg}" FontFamily="{StaticResource NumFont}"/>
+                <RadioButton Content="8" Tag="8" GroupName="hrs" Style="{StaticResource Seg}" FontFamily="{StaticResource NumFont}"/>
+                <RadioButton Content="12" Tag="12" GroupName="hrs" Style="{StaticResource Seg}" FontFamily="{StaticResource NumFont}"/>
+                <RadioButton Content="24" Tag="24" GroupName="hrs" Style="{StaticResource Seg}" FontFamily="{StaticResource NumFont}"/>
+              </UniformGrid>
+            </Border>
+          </StackPanel>
+
+          <Grid Margin="0,18,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <StackPanel ToolTip="بينبّهك لما تكلفة اليوم توصلها. فاضي = بدون">
               <TextBlock Text="ميزانية اليوم" Style="{StaticResource Label}"/>

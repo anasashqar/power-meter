@@ -26,8 +26,10 @@ namespace PowerMeter
         public double Price = 0.6;
         public string Currency = "₪";
         public double DailyBudget, MonthlyBudget, HighWatts;
+        public double PowerHours;                 // ساعات الكهربا باليوم للتوقع (0 = تلقائي من أيامك)
+        public bool SaverOn; public int SaverPrevBright = -1; public string SaverPrevOverlay;
         // متقدّم (من الملف بس)
-        public double OtherWatts = 14, ChargerEff = 0.90, ChargerWatts = 65, CpuIdleWatts = 4, CpuMaxWatts = 28;
+        public double OtherWatts = 14, ChargerEff = 0.90, ChargerWatts = 65, CpuIdleWatts = 4, CpuMaxWatts = 28, IgpuMaxWatts = 8;
         public bool Initialized;
     }
 
@@ -37,11 +39,11 @@ namespace PowerMeter
     {
         public double TodayWh, TodayAvgW, TodayPeak, MonthWh;
         public List<DayRow> Days = new List<DayRow>();
-        public double? ForecastWh; public int FullDays;
+        public double? ForecastWh; public double ForecastAvgW, ForecastHours; public int FullDays;
         public List<KeyValuePair<string, double>> AppsToday = new List<KeyValuePair<string, double>>();
     }
 
-    sealed class Interval { public double T0, T1, Dt, TotalWh, CpuW, GpuW; }
+    sealed class Interval { public double T0, T1, Dt, TotalWh, CpuW, IgpuW, GpuW; public Dictionary<int, double> GpuByPid; }
 
     /* ───────────────────────── المحرك: القياس + الحساب + الحفظ ─────────────────────────
        منقول من نسخة بايثون (accounting.py) بنفس النموذج:
@@ -64,6 +66,7 @@ namespace PowerMeter
         public readonly Dictionary<string, Hour> Hours = new Dictionary<string, Hour>();
         public readonly Dictionary<string, Dictionary<string, double>> Apps = new Dictionary<string, Dictionary<string, double>>();
         public readonly List<Pt> Recent = new List<Pt>();
+        public bool ReadOnly;                     // وضع التصوير: ما يكتب على البيانات
 
         // الحالة الحيّة
         public double TotalW, CpuW, GpuW, OtherW, ChargeW, UpdatedAt;
@@ -175,8 +178,12 @@ namespace PowerMeter
             }
             else if (s.CpuPwh != null && pwh0 != null && s.CpuPwh >= pwh0) { cpuWh = (s.CpuPwh.Value - pwh0.Value) / 1e12; source = "meter"; }
             else { cpuWh = (s.CpuMw ?? 0) / 1000 * dt / 3600; source = "meter"; }
+            // كرت الشاشة المدمج جوّا المعالج: عدّاد الطاقة بيحسبه أصلاً، والتقدير لازم يزيده
+            double igpuW = gpuW < 0.5 ? S.IgpuMaxWatts * Math.Min(100, s.GpuUtil) / 100 : 0;
+            if (source == "model") cpuWh += igpuW * dt / 3600;
             double cpuW = cpuWh * 3600 / dt;
-            double gpuAvg = gpu0 != null ? (gpu0.Value + gpuW) / 2 : gpuW, gpuWh = gpuAvg * dt / 3600;
+            igpuW = Math.Min(igpuW, cpuW * 0.6);
+            double gpuAvg = gpu0 != null ? (gpu0.Value + gpuW) / 2 : gpuW, gpuWh = gpuAvg * dt / 3600, igpuWh = igpuW * dt / 3600;
 
             // على البطارية: ما في سحب من الكهربا، بس منتعلّم منه سحب الشاشة والقطع
             if (!online || !online0)
@@ -190,7 +197,7 @@ namespace PowerMeter
                         LearnOther(Math.Max(0, batW - cpuW / VrmEff - gpuAvg), s.Brightness);
                     }
                     else batW = cpuW / VrmEff + gpuAvg + OtherWattsNow();
-                    TotalW = batW; CpuW = cpuW; GpuW = gpuAvg; OtherW = Math.Max(0, batW - cpuW - gpuAvg); ChargeW = 0;
+                    TotalW = batW; CpuW = cpuW - igpuW; GpuW = gpuAvg + igpuW; OtherW = Math.Max(0, batW - cpuW - gpuAvg); ChargeW = 0;
                     Mode = "battery"; CpuSource = source;
                     Push(new Pt(now, batW, true));
                 }
@@ -205,11 +212,11 @@ namespace PowerMeter
                 double e = ChargerEffAt(dcWh * 3600 / dt);
                 double totalWh = dcWh / e, chgWh = chargeDc * dt / 3600 / ChargeEff / e;
                 double otherWh = Math.Max(0, totalWh - cpuWh - gpuWh - chgWh), totalW = totalWh * 3600 / dt;
-                SplitAdd(t0.Value, now, totalWh, cpuWh, gpuWh, otherWh, chgWh, totalW);
-                TotalW = totalW; CpuW = cpuW; GpuW = gpuAvg; OtherW = otherWh * 3600 / dt; ChargeW = chgWh * 3600 / dt;
+                SplitAdd(t0.Value, now, totalWh, cpuWh - igpuWh, gpuWh + igpuWh, otherWh, chgWh, totalW);
+                TotalW = totalW; CpuW = cpuW - igpuW; GpuW = gpuAvg + igpuW; OtherW = otherWh * 3600 / dt; ChargeW = chgWh * 3600 / dt;
                 Mode = "plugged"; CpuSource = source;
                 Push(new Pt(now, totalW, false));
-                info = new Interval { T0 = t0.Value, T1 = now, Dt = dt, TotalWh = totalWh, CpuW = cpuW, GpuW = gpuAvg };
+                info = new Interval { T0 = t0.Value, T1 = now, Dt = dt, TotalWh = totalWh, CpuW = cpuW, IgpuW = igpuW, GpuW = gpuAvg, GpuByPid = s.GpuByPid };
             }
             return info;
         }
@@ -258,13 +265,31 @@ namespace PowerMeter
                 dayWh.TryGetValue(k, out var w); daySec.TryGetValue(k, out var sc);
                 r.Days.Add(new DayRow { Date = d, Wh = w, AvgW = sc > 0 ? w * 3600 / sc : 0 });
             }
-            // توقّع الشهر: متوسط آخر 7 أيام كاملة (بدون اليوم)، ويحتاج 3 أيام على الأقل
-            var full = r.Days.Skip(6).Take(7).Where(x => x.Wh > 0).Select(x => x.Wh).ToList();
-            r.FullDays = full.Count;
-            if (full.Count >= 3)
+            // توقّع الشهر
+            int dim = DateTime.DaysInMonth(today.Year, today.Month), rest = dim - today.Day;
+            double wh7 = 0, sec7 = 0;
+            for (int i = 0; i < 7; i++) { string k = DayKey(today.AddDays(-i)); dayWh.TryGetValue(k, out var w); daySec.TryGetValue(k, out var sc); wh7 += w; sec7 += sc; }
+            r.ForecastAvgW = sec7 >= 900 ? wh7 * 3600 / sec7 : 0;
+            r.ForecastHours = S.PowerHours;
+            if (S.PowerHours > 0)
             {
-                double avg = full.Average(); int dim = DateTime.DaysInMonth(today.Year, today.Month);
-                r.ForecastWh = (r.MonthWh - r.TodayWh) + Math.Max(r.TodayWh, avg) + avg * (dim - today.Day);
+                // عدد ساعات كهربا ثابت: متوسط السحب × الساعات، من أول ربع ساعة قياس
+                if (r.ForecastAvgW > 0)
+                {
+                    double daily = r.ForecastAvgW * S.PowerHours;
+                    r.ForecastWh = r.MonthWh + Math.Max(0, daily - r.TodayWh) + daily * rest;
+                }
+            }
+            else
+            {
+                // تلقائي: متوسط أيامك الماضية (يومين على الأقل)
+                var full = r.Days.Take(13).Skip(6).Where(x => x.Wh > 0 && x.AvgW > 0).Select(x => x.Wh).ToList();
+                r.FullDays = full.Count;
+                if (full.Count >= 2)
+                {
+                    double avg = full.Average();
+                    r.ForecastWh = r.MonthWh + Math.Max(0, avg - r.TodayWh) + avg * rest;
+                }
             }
             if (Apps.TryGetValue(dk, out var apps))
                 r.AppsToday = apps.Where(a => a.Value > 0).OrderByDescending(a => a.Value).ToList();
@@ -306,6 +331,13 @@ namespace PowerMeter
             catch (Exception ex) { Log(ex.ToString()); }
             try
             {
+                if (File.Exists(P("names.json")))
+                    foreach (var kv in Json.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(P("names.json"))))
+                        if (kv.Value != null && kv.Value.Length == 2) Fmt.Known[kv.Key] = new AppInfo { Name = kv.Value[0], Path = kv.Value[1] };
+            }
+            catch (Exception ex) { Log(ex.ToString()); }
+            try
+            {
                 if (File.Exists(P("state.json")))
                 {
                     var m = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(P("state.json")));
@@ -319,10 +351,11 @@ namespace PowerMeter
             catch (Exception ex) { Log(ex.ToString()); }
         }
 
-        public void SaveSettings() { lock (Gate) Write("settings.json", Json.Serialize(S)); }
+        public void SaveSettings() { if (ReadOnly) return; lock (Gate) Write("settings.json", Json.Serialize(S)); }
 
         public void Save()
         {
+            if (ReadOnly) return;
             lock (Gate)
             {
                 var hours = Hours.ToDictionary(kv => kv.Key, kv => new Dictionary<string, object>
@@ -340,6 +373,7 @@ namespace PowerMeter
                     ["scr"] = scr == null ? null : new Dictionary<string, object> { ["b"] = scr[0], ["r"] = scr[1], ["bb"] = scr[2], ["br"] = scr[3] },
                 }));
                 Write("settings.json", Json.Serialize(S));
+                Write("names.json", Json.Serialize(Fmt.Known.ToDictionary(kv => kv.Key, kv => new[] { kv.Value.Name, kv.Value.Path })));
             }
         }
 
@@ -373,7 +407,8 @@ namespace PowerMeter
     sealed class Sample
     {
         public double T; public double? CpuPwh, CpuMw, CpuUtil, DischargeMw, ChargeMw, BatteryPct, Brightness;
-        public bool? Online; public bool Charging, HasBattery; public double GpuW;
+        public bool? Online; public bool Charging, HasBattery; public double GpuW, GpuUtil;
+        public Dictionary<int, double> GpuByPid;
     }
 
     sealed class Sampler : IDisposable
@@ -382,12 +417,21 @@ namespace PowerMeter
         struct SYSTEM_POWER_STATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
         [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
         [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        [StructLayout(LayoutKind.Sequential)]
+        struct SYSTEM_BATTERY_STATE
+        {
+            public byte AcOnLine, BatteryPresent, Charging, Discharging, S1, S2, S3, Tag;
+            public uint MaxCapacity, RemainingCapacity; public int Rate; public uint EstimatedTime, Alert1, Alert2;
+        }
+        [DllImport("powrprof.dll")] static extern uint CallNtPowerInformation(int level, IntPtr inBuf, uint inLen, out SYSTEM_BATTERY_STATE outBuf, uint outLen);
 
         readonly PerformanceCounter util, energy, power;
         readonly bool rapl;
         readonly ManagementObjectSearcher battQ, brightQ;
         long pi, pk, pu; int n; double? bright;
         readonly Gpu gpu = new Gpu();
+        readonly GpuEngines engines = new GpuEngines();
+        bool native = true;
 
         public Sampler()
         {
@@ -421,7 +465,21 @@ namespace PowerMeter
             GetSystemPowerStatus(out var ps);
             s.HasBattery = ps.BatteryFlag != 128 && ps.BatteryFlag != 255;
             if (ps.BatteryLifePercent <= 100) s.BatteryPct = ps.BatteryLifePercent;
-            if (s.HasBattery)
+            // البطارية: من ويندوز مباشرة (أسرع وأخف)، وإذا ما زبط من WMI
+            if (s.HasBattery && native)
+            {
+                try
+                {
+                    if (CallNtPowerInformation(5, IntPtr.Zero, 0, out var st, (uint)Marshal.SizeOf(typeof(SYSTEM_BATTERY_STATE))) == 0 && st.BatteryPresent != 0)
+                    {
+                        s.Online = st.AcOnLine != 0; s.Charging = st.Charging != 0;
+                        if (st.Rate != int.MinValue) { if (st.Rate < 0) s.DischargeMw = -st.Rate; else if (st.Rate > 0) s.ChargeMw = st.Rate; }
+                    }
+                    else native = false;
+                }
+                catch { native = false; }
+            }
+            if (s.HasBattery && !native)
             {
                 try
                 {
@@ -449,10 +507,11 @@ namespace PowerMeter
             }
             s.Brightness = bright;
             s.GpuW = gpu.Read();
+            s.GpuByPid = engines.Read(out s.GpuUtil);
             return s;
         }
 
-        public void Dispose() { util?.Dispose(); energy?.Dispose(); power?.Dispose(); battQ.Dispose(); brightQ.Dispose(); }
+        public void Dispose() { util?.Dispose(); energy?.Dispose(); power?.Dispose(); battQ.Dispose(); brightQ.Dispose(); engines.Dispose(); }
     }
 
     /* كرت NVIDIA: إذا نايم سحبه صفر وما منسأله (السؤال بيصحّيه). وإذا صاحي وفاضي منسأله كل 10 ثواني بس */
@@ -513,6 +572,61 @@ namespace PowerMeter
         }
     }
 
+    /* استخدام كرت الشاشة لكل برنامج: نفس عدّادات مدير المهام (GPU Engine) */
+    sealed class GpuEngines : IDisposable
+    {
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhOpenQueryW(string src, IntPtr user, out IntPtr q);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhAddEnglishCounterW(IntPtr q, string path, IntPtr user, out IntPtr c);
+        [DllImport("pdh.dll")] static extern uint PdhCollectQueryData(IntPtr q);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhGetFormattedCounterArrayW(IntPtr c, uint fmt, ref uint size, out uint count, IntPtr buf);
+        [DllImport("pdh.dll")] static extern uint PdhCloseQuery(IntPtr q);
+        const uint FmtDouble = 0x200, FmtNoCap = 0x8000, MoreData = 0x800007D2;
+        IntPtr q, c; bool ok;
+
+        public GpuEngines()
+        {
+            try { ok = PdhOpenQueryW(null, IntPtr.Zero, out q) == 0 && PdhAddEnglishCounterW(q, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out c) == 0 && PdhCollectQueryData(q) == 0; }
+            catch { ok = false; }
+        }
+
+        // كل برنامج: أعلى محرّك عنده (زي مدير المهام). المجموع: أكثر محرّك مشغول
+        public Dictionary<int, double> Read(out double total)
+        {
+            total = 0; var r = new Dictionary<int, double>();
+            if (!ok) return r;
+            IntPtr buf = IntPtr.Zero;
+            try
+            {
+                if (PdhCollectQueryData(q) != 0) return r;
+                uint size = 0;
+                if (PdhGetFormattedCounterArrayW(c, FmtDouble | FmtNoCap, ref size, out uint n, IntPtr.Zero) != MoreData || size == 0) return r;
+                buf = Marshal.AllocHGlobal((int)size);
+                if (PdhGetFormattedCounterArrayW(c, FmtDouble | FmtNoCap, ref size, out n, buf) != 0) return r;
+                var perEngine = new Dictionary<string, double>();
+                for (int i = 0; i < n; i++)
+                {
+                    IntPtr item = buf + i * 24;                           // {اسم, الحالة, القيمة}
+                    if (Marshal.ReadInt32(item, 8) != 0) continue;
+                    double v = BitConverter.Int64BitsToDouble(Marshal.ReadInt64(item, 16));
+                    if (!(v > 0.05)) continue;
+                    string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(item));
+                    int a = name.IndexOf("pid_", StringComparison.Ordinal), b = a < 0 ? -1 : name.IndexOf('_', a + 4);
+                    if (b < 0 || !int.TryParse(name.Substring(a + 4, b - a - 4), out int pid) || pid <= 4) continue;
+                    int l = name.IndexOf("luid_", StringComparison.Ordinal);
+                    string eng = l < 0 ? name : name.Substring(l);
+                    r.TryGetValue(pid, out var pv); r[pid] = Math.Max(pv, v);
+                    perEngine.TryGetValue(eng, out var ev); perEngine[eng] = ev + v;
+                }
+                total = perEngine.Count > 0 ? Math.Min(100, perEngine.Values.Max()) : 0;
+            }
+            catch { }
+            finally { if (buf != IntPtr.Zero) Marshal.FreeHGlobal(buf); }
+            return r;
+        }
+
+        public void Dispose() { if (q != IntPtr.Zero) PdhCloseQuery(q); }
+    }
+
     /* ───────────────────────── توزيع الاستهلاك على البرامج (تقدير) ─────────────────────────
        طاقة المعالج فوق "القاع" (أقل سحب معتاد) تتوزّع على البرامج حسب حصة كل واحد من وقت المعالج. */
     sealed class Attributor
@@ -521,6 +635,7 @@ namespace PowerMeter
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr h, int flags, System.Text.StringBuilder s, ref int size);
 
         Dictionary<int, KeyValuePair<string, long>> prev;
         readonly Queue<double> hist = new Queue<double>();
@@ -535,11 +650,40 @@ namespace PowerMeter
                     if (p.Id <= 4) continue;
                     var h = OpenProcess(QueryLimited, false, p.Id);
                     if (h == IntPtr.Zero) continue;
-                    try { if (GetProcessTimes(h, out _, out _, out var k, out var u)) r[p.Id] = new KeyValuePair<string, long>(p.ProcessName, k + u); }
+                    try
+                    {
+                        if (GetProcessTimes(h, out _, out _, out var k, out var u)) r[p.Id] = new KeyValuePair<string, long>(p.ProcessName, k + u);
+                        if (!Fmt.Known.ContainsKey(p.ProcessName)) Learn(p.ProcessName, h);
+                    }
                     finally { CloseHandle(h); }
                 }
             }
             return r;
+        }
+
+        // اسم البرنامج الحقيقي من ملفه (FileDescription)، ومساره للأيقونة
+        static void Learn(string exe, IntPtr h)
+        {
+            string path = null, name = null;
+            try { var sb = new System.Text.StringBuilder(1024); int n = sb.Capacity; if (QueryFullProcessImageNameW(h, 0, sb, ref n)) path = sb.ToString(); } catch { }
+            if (path != null)
+                try
+                {
+                    var v = FileVersionInfo.GetVersionInfo(path);
+                    name = Clean(v.FileDescription);
+                    if (name == null || name.Length > 32) name = Clean(v.ProductName) ?? name;
+                }
+                catch { }
+            Fmt.Known[exe] = new AppInfo { Name = name, Path = path };
+        }
+
+        static string Clean(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            s = s.Trim();
+            foreach (var junk in new[] { " (64-bit)", " (32-bit)", " 64-bit", " x64", " Application", " executable" })
+                if (s.EndsWith(junk, StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - junk.Length).Trim();
+            return s.Length == 0 ? null : s;
         }
 
         double Floor()
@@ -552,7 +696,8 @@ namespace PowerMeter
         public void Step(Engine e, Interval info)
         {
             var snap = Snapshot();
-            hist.Enqueue(info.CpuW); if (hist.Count > 300) hist.Dequeue();
+            double cpuOnly = Math.Max(0, info.CpuW - info.IgpuW);
+            hist.Enqueue(cpuOnly); if (hist.Count > 300) hist.Dequeue();
             var last = prev; prev = snap;
             if (last == null) return;
             var deltas = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -561,10 +706,20 @@ namespace PowerMeter
                 {
                     deltas.TryGetValue(kv.Value.Key, out var d); deltas[kv.Value.Key] = d + (kv.Value.Value - p.Value) / 1e7;
                 }
-            double total = deltas.Values.Sum(), dyn = Math.Max(0, info.CpuW - Floor()) * info.Dt / 3600;
-            if (total <= 0 || dyn <= 0) return;
             var when = Engine.Local(info.T1);
-            lock (e.Gate) foreach (var kv in deltas) e.AddApp(when, kv.Key, dyn * kv.Value / total);
+            // المعالج: الطاقة فوق القاع حسب وقت المعالج لكل برنامج
+            double total = deltas.Values.Sum(), dyn = Math.Max(0, cpuOnly - Floor()) * info.Dt / 3600;
+            if (total > 0 && dyn > 0) lock (e.Gate) foreach (var kv in deltas) e.AddApp(when, kv.Key, dyn * kv.Value / total);
+            // كرت الشاشة: طاقته حسب استخدام كل برنامج إله
+            double gpuWh = (info.IgpuW + info.GpuW) * info.Dt / 3600;
+            if (gpuWh > 0 && info.GpuByPid != null && info.GpuByPid.Count > 0)
+            {
+                var g = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in info.GpuByPid)
+                    if (snap.TryGetValue(kv.Key, out var pr)) { g.TryGetValue(pr.Key, out var v); g[pr.Key] = v + kv.Value; }
+                double gt = g.Values.Sum();
+                if (gt > 0) lock (e.Gate) foreach (var kv in g) e.AddApp(when, kv.Key, gpuWh * kv.Value / gt);
+            }
         }
     }
 }

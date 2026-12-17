@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -11,12 +12,14 @@ namespace PowerMeter
     {
         Mutex mutex; EventWaitHandle wake;
         Engine engine; Tray tray; Flyout flyout;
-        ContextMenu menu; Window menuHost; MenuItem miAuto;
+        ContextMenu menu; Window menuHost; MenuItem miAuto, miSaver;
         string alertDay; bool dayAlerted, monAlerted; DateTime highUntil = DateTime.MinValue; int highTicks;
 
         protected override void OnStartup(StartupEventArgs args)
         {
             base.OnStartup(args);
+            int shot = Array.IndexOf(args.Args, "--shot");
+            if (shot >= 0) { Shot(shot + 1 < args.Args.Length ? args.Args[shot + 1] : Path.GetTempPath()); return; }
 
             // نسخة وحدة بس: لو انفتح مرة تانية، بيفتح نافذة النسخة الشغّالة
             mutex = new Mutex(true, @"Local\PowerMeter.Native", out bool first);
@@ -44,6 +47,26 @@ namespace PowerMeter
             SessionEnding += (s, e) => engine.Save();
 
             if (!args.Args.Contains("--tray")) Dispatcher.BeginInvoke(new Action(() => flyout.Open()));
+        }
+
+        /* تصوير النافذة لملفات PNG (فاتح وداكن) بدون ما يلمس البيانات */
+        async void Shot(string dir)
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Theme.Init();
+                engine = new Engine { ReadOnly = true }; engine.Start();
+                flyout = new Flyout(engine) { Shooting = true, ShowActivated = false };
+                await System.Threading.Tasks.Task.Delay(12000);
+                foreach (var dark in new[] { false, true })
+                {
+                    Theme.Force = dark; Theme.Apply();
+                    for (int p = 0; p < 3; p++) flyout.Snap(Path.Combine(dir, (dark ? "dark" : "light") + p + ".png"), p);
+                }
+            }
+            catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "shot-error.txt"), ex.ToString()); }
+            engine?.Dispose(); Shutdown();
         }
 
         void Toggle()
@@ -97,9 +120,11 @@ namespace PowerMeter
                 open.Click += (s, e) => flyout.Open();
                 miAuto = new MenuItem { Header = "يشتغل مع ويندوز", IsCheckable = true };
                 miAuto.Click += (s, e) => AutoStart.Enabled = miAuto.IsChecked;
+                miSaver = new MenuItem { Header = "توفير", IsCheckable = true };
+                miSaver.Click += (s, e) => flyout.ToggleSaver();
                 var quit = new MenuItem { Header = "إيقاف العداد" };
                 quit.Click += (s, e) => Quit();
-                menu.Items.Add(open); menu.Items.Add(miAuto); menu.Items.Add(new Separator()); menu.Items.Add(quit);
+                menu.Items.Add(open); menu.Items.Add(miSaver); menu.Items.Add(miAuto); menu.Items.Add(new Separator()); menu.Items.Add(quit);
                 menu.Closed += (s, e) => menuHost.Hide();
                 menuHost = new Window
                 {
@@ -108,7 +133,7 @@ namespace PowerMeter
                 };
             }
             flyout.Dismiss();
-            miAuto.IsChecked = AutoStart.Enabled;
+            miAuto.IsChecked = AutoStart.Enabled; miSaver.IsChecked = engine.S.SaverOn;
             menuHost.Show(); menuHost.Activate();
             var p = System.Windows.Forms.Control.MousePosition;
             var src = PresentationSource.FromVisual(menuHost);

@@ -1,17 +1,22 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Draw = System.Drawing;
 using Forms = System.Windows.Forms;
 
 namespace PowerMeter
 {
+    public sealed class AppInfo { public string Name, Path; }
+
     /* ───────────────────────── تنسيق الأرقام ───────────────────────── */
     static class Fmt
     {
@@ -51,7 +56,28 @@ namespace PowerMeter
             ["python"] = "Python", ["pythonw"] = "Python", ["powershell"] = "PowerShell", ["node"] = "Node.js",
             ["powermeter"] = "عداد الكهرباء", ["antigravity"] = "Antigravity",
         };
-        public static string App(string exe) => Names.TryGetValue(exe, out var n) ? n : exe;
+        // الاسم: عربي لخدمات ويندوز، وإلا الاسم الحقيقي من ملف البرنامج
+        public static readonly ConcurrentDictionary<string, AppInfo> Known = new ConcurrentDictionary<string, AppInfo>(StringComparer.OrdinalIgnoreCase);
+        public static string App(string exe) =>
+            Names.TryGetValue(exe, out var n) ? n : Known.TryGetValue(exe, out var a) && !string.IsNullOrEmpty(a.Name) ? a.Name : exe;
+
+        static readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        public static ImageSource Icon(string exe)
+        {
+            if (icons.TryGetValue(exe, out var img)) return img;
+            try
+            {
+                if (Known.TryGetValue(exe, out var a) && a.Path != null && System.IO.File.Exists(a.Path))
+                    using (var ic = Draw.Icon.ExtractAssociatedIcon(a.Path))
+                    {
+                        var src = Imaging.CreateBitmapSourceFromHIcon(ic.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        src.Freeze(); img = src;
+                    }
+            }
+            catch { }
+            if (img != null || Known.ContainsKey(exe)) icons[exe] = img;     // ما في مسار؟ ما منعيد المحاولة كل ثانيتين
+            return img;
+        }
     }
 
     /* ───────────────────────── الألوان: فاتح/داكن حسب ويندوز، وبتتبدّل لحالها ───────────────────────── */
@@ -75,9 +101,10 @@ namespace PowerMeter
                 Application.Current?.Dispatcher.BeginInvoke(new Action(Apply));
         }
 
+        public static bool? Force;                 // للتصوير بس
         public static void Apply()
         {
-            Dark = Reg("AppsUseLightTheme", 1) == 0;
+            Dark = Force ?? Reg("AppsUseLightTheme", 1) == 0;
             var r = Application.Current.Resources;
             void S(string k, string hex)
             {

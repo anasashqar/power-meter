@@ -2,13 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
 namespace PowerMeter
@@ -18,14 +21,15 @@ namespace PowerMeter
         readonly Engine e;
         public DateTime HiddenAt = DateTime.MinValue;
         public double AvgHigh;                     // متوسط آخر 5 دقائق (للتنبيه)
+        public bool Shooting;                      // وضع التصوير: ما بيتحرّك على الشاشة
 
         static readonly Geometry IcoPlug = Geometry.Parse("M9,2 V8 M15,2 V8 M6,8 H18 V11 A6,6 0 0 1 6,11 Z M12,17 V22");
         static readonly Geometry IcoBolt = Geometry.Parse("M13,2 L4,14 H12 L11,22 L20,10 H12 Z");
         static readonly Geometry IcoBatt = Geometry.Parse("M2,7 H18 A1,1 0 0 1 19,8 V16 A1,1 0 0 1 18,17 H2 A1,1 0 0 1 1,16 V8 A1,1 0 0 1 2,7 Z M22,11 V13");
         static readonly Geometry IcoOff = Geometry.Parse("M12,3 A9,9 0 1 1 11.99,3 Z M12,8 V12 M12,16 V16.01");
 
-        readonly List<(Grid row, TextBlock name, TextBlock pct, ColumnDefinition fill, ColumnDefinition rest)> appRows =
-            new List<(Grid, TextBlock, TextBlock, ColumnDefinition, ColumnDefinition)>();
+        sealed class AppRow { public Grid Row; public Image Icon; public Border Blank; public TextBlock Letter, Name, Pct; public ColumnDefinition Fill, Rest; }
+        readonly List<AppRow> appRows = new List<AppRow>();
 
         public Flyout(Engine engine)
         {
@@ -35,6 +39,9 @@ namespace PowerMeter
             BtnSettings.Click += (s, a) => ShowSettings(true);
             BtnBack.Click += (s, a) => ShowSettings(false);
             BtnSave.Click += (s, a) => SaveSettings();
+            BtnSaver.Click += (s, a) => ToggleSaver();
+            KFc.Cursor = Cursors.Hand;
+            KFc.MouseLeftButtonUp += (s, a) => ShowSettings(true, focusHours: true);
             FCur.TextChanged += (s, a) => Units();
             LnkData.Click += (s, a) => Process.Start("explorer.exe", "\"" + Engine.Dir + "\"");
             SegApps.Checked += (s, a) => View(true);
@@ -74,6 +81,7 @@ namespace PowerMeter
 
         void Place()
         {
+            if (Shooting) { Left = -6000; Top = 0; return; }
             var wa = SystemParameters.WorkArea;
             double w = ActualWidth > 0 ? ActualWidth : Width, h = ActualHeight;
             Left = wa.Right - w;
@@ -149,34 +157,47 @@ namespace PowerMeter
             MonCost.Text = Fmt.Money(monCost, cur); MonKwh.Text = Fmt.Kwh(sum.MonthWh) + " kWh";
             Budget(DayBud, DayBudFill, dayCost, s.DailyBudget, KDay, "ميزانية اليوم");
             Budget(MonBud, MonBudFill, monCost, s.MonthlyBudget, KMon, "ميزانية الشهر");
+            bool fixedHours = sum.ForecastHours > 0;
             if (sum.ForecastWh != null)
             {
                 FcCost.Text = Fmt.Money(sum.ForecastWh.Value / 1000 * s.Price, cur);
                 FcCost.Foreground = Theme.B("Ink"); FcCost.FontWeight = FontWeights.SemiBold;
-                FcSub.Text = "≈ " + Fmt.Kwh(sum.ForecastWh.Value) + " kWh";
-                KFc.ToolTip = "حسب متوسط آخر أيامك";
+                FcSub.Text = fixedHours ? Hours(sum.ForecastHours) + " باليوم" : Fmt.Kwh(sum.ForecastWh.Value) + " kWh";
+                KFc.ToolTip = (fixedHours
+                    ? "متوسط سحبك " + Fmt.LRE + Fmt.W(sum.ForecastAvgW) + Fmt.PDF + " واط على " + Hours(sum.ForecastHours) + " كهربا باليوم"
+                    : "حسب متوسط أيامك الماضية") + "\n" + Fmt.LRE + Fmt.Kwh(sum.ForecastWh.Value) + " kWh" + Fmt.PDF + " · كبسة لتغيير ساعات الكهربا";
             }
             else
             {
-                int left = Math.Max(1, 3 - sum.FullDays);
                 FcCost.Text = "–"; FcCost.Foreground = Theme.B("Muted"); FcCost.FontWeight = FontWeights.Normal;
-                FcSub.Text = "بعد " + (left == 1 ? "يوم" : left == 2 ? "يومين" : left + " أيام");
-                KFc.ToolTip = "بيظهر بعد 3 أيام قياس كاملة";
+                if (fixedHours) { FcSub.Text = "بعد دقائق"; KFc.ToolTip = "بيظهر بعد ربع ساعة قياس"; }
+                else
+                {
+                    int left = Math.Max(1, 2 - sum.FullDays);
+                    FcSub.Text = "بعد " + (left == 1 ? "يوم" : "يومين");
+                    KFc.ToolTip = "بيظهر بعد يومين قياس، أو فوراً لو حدّدت ساعات الكهربا باليوم. كبسة للإعدادات";
+                }
             }
+            BtnSaver.IsChecked = s.SaverOn;
+            BtnSaver.ToolTip = s.SaverOn ? "التوفير شغّال: إضاءة أقل ووضع توفير الطاقة. كبسة بترجّع زي ما كان" : "توفير: إضاءة أقل ووضع توفير الطاقة";
 
             // البرامج
             var apps = sum.AppsToday; double appsTotal = apps.Sum(a => a.Value);
             for (int i = 0; i < appRows.Count; i++)
             {
                 var r = appRows[i];
-                if (i >= apps.Count) { r.row.Visibility = Visibility.Collapsed; continue; }
+                if (i >= apps.Count) { r.Row.Visibility = Visibility.Collapsed; continue; }
                 var a = apps[i]; double share = a.Value / appsTotal * 100, ratio = a.Value / apps[0].Value;
-                r.row.Visibility = Visibility.Visible;
-                r.name.Text = Fmt.App(a.Key);
-                r.pct.Text = Fmt.Pct(share);
-                r.fill.Width = new GridLength(ratio, GridUnitType.Star);
-                r.rest.Width = new GridLength(1 - ratio, GridUnitType.Star);
-                r.row.ToolTip = Fmt.App(a.Key) + " · " + Fmt.LRE + (a.Value).ToString("0.00", CultureInfo.InvariantCulture) + " Wh" + Fmt.PDF + " · " + Fmt.Money(a.Value / 1000 * s.Price, cur);
+                string name = Fmt.App(a.Key); var icon = Fmt.Icon(a.Key);
+                r.Row.Visibility = Visibility.Visible;
+                r.Name.Text = name;
+                r.Icon.Source = icon; r.Icon.Visibility = icon != null ? Visibility.Visible : Visibility.Collapsed;
+                r.Blank.Visibility = icon != null ? Visibility.Collapsed : Visibility.Visible;
+                r.Letter.Text = name.Length > 0 ? name.Substring(0, 1).ToUpperInvariant() : "";
+                r.Pct.Text = Fmt.Pct(share);
+                r.Fill.Width = new GridLength(ratio, GridUnitType.Star);
+                r.Rest.Width = new GridLength(1 - ratio, GridUnitType.Star);
+                r.Row.ToolTip = name + "\n" + Fmt.Money(a.Value / 1000 * s.Price, cur) + " · " + Fmt.LRE + a.Value.ToString(a.Value < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " Wh" + Fmt.PDF + " اليوم";
             }
             View(SegApps.IsChecked == true);
             Days.Set(sum.Days, s.Price, cur);
@@ -238,34 +259,79 @@ namespace PowerMeter
                 ((TextBlock)item.Children[2]).Text = Fmt.W(v[(int)item.Tag]);
         }
 
+        /* صف البرنامج: أيقونته الحقيقية، اسمه، حصته، وشريط رفيع تحت */
         void BuildApps()
         {
             for (int i = 0; i < 4; i++)
             {
-                var row = new Grid { Height = 33, Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
-                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var name = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 3) };
-                var pct = new TextBlock { FontSize = 12, Foreground = Theme.B("Muted"), HorizontalAlignment = HorizontalAlignment.Right, FontFamily = (FontFamily)FindResource("NumFont") };
-                pct.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                var r = new AppRow();
+                r.Row = new Grid { Height = 33, Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
+                r.Row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+                r.Row.ColumnDefinitions.Add(new ColumnDefinition());
+                r.Row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                r.Row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                r.Row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+                r.Icon = new Image { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
+                RenderOptions.SetBitmapScalingMode(r.Icon, BitmapScalingMode.HighQuality);
+                r.Letter = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("NumFont") };
+                r.Letter.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                r.Blank = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Child = r.Letter };
+                r.Blank.SetResourceReference(Border.BackgroundProperty, "Line");
+
+                r.Name = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 3), VerticalAlignment = VerticalAlignment.Center };
+                r.Pct = new TextBlock { FontSize = 12, FontFamily = (FontFamily)FindResource("NumFont"), VerticalAlignment = VerticalAlignment.Center };
+                r.Pct.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                Grid.SetColumn(r.Name, 1); Grid.SetColumn(r.Pct, 2);
+
                 var bar = new Grid { Height = 3 };
-                Grid.SetRow(bar, 1);
-                var fill = new ColumnDefinition(); var rest = new ColumnDefinition();
-                bar.ColumnDefinitions.Add(fill); bar.ColumnDefinitions.Add(rest);
+                Grid.SetRow(bar, 1); Grid.SetColumn(bar, 1); Grid.SetColumnSpan(bar, 2);
+                r.Fill = new ColumnDefinition(); r.Rest = new ColumnDefinition();
+                bar.ColumnDefinitions.Add(r.Fill); bar.ColumnDefinitions.Add(r.Rest);
                 var f = new Border(); f.SetResourceReference(Border.BackgroundProperty, "Accent");
                 var t = new Border(); t.SetResourceReference(Border.BackgroundProperty, "Line"); Grid.SetColumn(t, 1);
                 bar.Children.Add(f); bar.Children.Add(t);
-                row.Children.Add(name); row.Children.Add(pct); row.Children.Add(bar);
-                AppsList.Children.Add(row);
-                appRows.Add((row, name, pct, fill, rest));
+
+                r.Row.Children.Add(r.Icon); r.Row.Children.Add(r.Blank); r.Row.Children.Add(r.Name); r.Row.Children.Add(r.Pct); r.Row.Children.Add(bar);
+                AppsList.Children.Add(r.Row);
+                appRows.Add(r);
             }
         }
 
+        static string Hours(double h)
+        {
+            string n = Fmt.LRE + h.ToString("0", CultureInfo.InvariantCulture) + Fmt.PDF;
+            return h == 1 ? "ساعة" : h == 2 ? "ساعتين" : h <= 10 ? n + " ساعات" : n + " ساعة";
+        }
+
+        /* ═════════ التوفير ═════════ */
+        public void ToggleSaver()
+        {
+            bool want = !e.S.SaverOn;
+            if (!Saver.Set(e, want)) { BtnSaver.IsChecked = e.S.SaverOn; BtnSaver.ToolTip = "التوفير ما زبط على هالجهاز"; return; }
+            if (IsVisible) Refresh();
+        }
+
+        /* ═════════ التصوير (للمراجعة): 0 البرامج، 1 الأيام، 2 الإعدادات ═════════ */
+        public void Snap(string file, int page)
+        {
+            if (page == 2) ShowSettings(true, animate: false);
+            else { ShowSettings(false, animate: false); (page == 0 ? SegApps : SegDays).IsChecked = true; Refresh(); }
+            if (!IsVisible) Show();
+            UpdateLayout();
+            var root = (FrameworkElement)Content; const double sc = 2;
+            var rtb = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * sc), (int)Math.Ceiling(root.ActualHeight * sc), 96 * sc, 96 * sc, PixelFormats.Pbgra32);
+            rtb.Render(root);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
+            using (var f = File.Create(file)) enc.Save(f);
+        }
+
         /* ═════════ الإعدادات ═════════ */
-        void ShowSettings(bool show, bool animate = true)
+        void ShowSettings(bool show, bool animate = true, bool focusHours = false)
         {
             if (show)
             {
+                foreach (RadioButton rb in FHours.Children) rb.IsChecked = Convert.ToDouble(rb.Tag, CultureInfo.InvariantCulture) == e.S.PowerHours;
                 var s = e.S; var C = CultureInfo.InvariantCulture;
                 FPrice.Text = s.Price.ToString(C); FCur.Text = s.Currency;
                 FDay.Text = s.DailyBudget > 0 ? s.DailyBudget.ToString(C) : "";
@@ -275,7 +341,8 @@ namespace PowerMeter
             }
             MainPage.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             SettingsPage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (show) Dispatcher.BeginInvoke(new Action(() => { FPrice.Focus(); FPrice.SelectAll(); }));
+            if (show && focusHours) Dispatcher.BeginInvoke(new Action(() => (FHours.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true) ?? (RadioButton)FHours.Children[0]).Focus()));
+            else if (show) Dispatcher.BeginInvoke(new Action(() => { FPrice.Focus(); FPrice.SelectAll(); }));
             else if (animate) Refresh();
         }
 
@@ -294,6 +361,8 @@ namespace PowerMeter
                 e.S.Price = price.Value;
                 e.S.Currency = string.IsNullOrWhiteSpace(FCur.Text) ? e.S.Currency : FCur.Text.Trim();
                 e.S.DailyBudget = Math.Max(0, day ?? 0); e.S.MonthlyBudget = Math.Max(0, mon ?? 0); e.S.HighWatts = Math.Max(0, high ?? 0);
+                var hrs = FHours.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true);
+                if (hrs != null) e.S.PowerHours = Convert.ToDouble(hrs.Tag, CultureInfo.InvariantCulture);
             }
             e.SaveSettings();
             AutoStart.Enabled = FStartup.IsChecked == true;
