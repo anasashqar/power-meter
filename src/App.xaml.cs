@@ -90,7 +90,7 @@ namespace PowerMeter
 
             // الأيقونة
             if (mode == "start" || stale) tray.Set("–", true, false, stale ? "العداد متوقف" : "العداد يبدأ…");
-            else if (mode == "battery") tray.Set(Fmt.W(w), true, false, "على البطارية · اليوم " + today);
+            else if (mode == "battery") tray.Set(Fmt.W(w), true, false, "من البطارية، التكلفة واقفة · اليوم " + today);
             else
             {
                 bool high = s.HighWatts > 0 && w >= s.HighWatts;

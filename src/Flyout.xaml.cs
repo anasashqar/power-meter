@@ -183,10 +183,16 @@ namespace PowerMeter
             // الرقم الكبير
             Watts.Text = start ? "–" : Fmt.W(total);
             Watts.Foreground = high ? Theme.B("Warn") : (onBat || stale) ? Theme.B("Muted") : Theme.B("Ink");
+            Watts.Opacity = onBat ? 0.6 : 1;                 // على البطارية: الرقم للمعلومة بس، مش عم ينعدّ
+            CostLine.ToolTip = onBat ? "الكهربا اللي بتصرفها البطارية بتنحسب لما توصل الشاحن وتشحن" : null;
             CostLine.Inlines.Clear();
             if (start) CostLine.Text = "يبدأ القياس…";
             else if (stale) CostLine.Text = "ما في قراءات جديدة";
-            else if (onBat) CostLine.Text = "على البطارية، بتنحسب لما تشحن";
+            else if (onBat)
+            {
+                CostLine.Inlines.Add(new Run("من البطارية، "));
+                CostLine.Inlines.Add(new Run("التكلفة واقفة") { Foreground = Theme.B("Ink"), FontWeight = FontWeights.SemiBold });
+            }
             else
             {
                 CostLine.Inlines.Add(new Run("≈ "));
