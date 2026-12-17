@@ -44,57 +44,52 @@
           </StackPanel>
         </Grid>
 
-        <!-- الرقم الكبير -->
-        <Grid Margin="20,8,20,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel>
-            <StackPanel Orientation="Horizontal">
-              <TextBlock x:Name="Watts" Style="{StaticResource Num}" FontSize="64" FontWeight="SemiBold" Text="–"
-                         LineHeight="66" LineStackingStrategy="BlockLineHeight" FlowDirection="LeftToRight"/>
-              <TextBlock Text="واط" FontSize="17" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="8,0,0,10"/>
+        <!-- اليوم بالشيكل: أول إشي بتشوفه -->
+        <StackPanel x:Name="KDay" Margin="20,10,20,0" Background="Transparent" HorizontalAlignment="Left">
+          <TextBlock Text="اليوم" Style="{StaticResource Label}"/>
+          <TextBlock x:Name="DayCost" Style="{StaticResource Num}" FontSize="56" FontWeight="SemiBold" Text="–"
+                     LineHeight="60" LineStackingStrategy="BlockLineHeight" Margin="0,2,0,0"/>
+          <TextBlock x:Name="DayKwh" Style="{StaticResource Num}" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
+        </StackPanel>
+
+        <!-- هلأ: السحب الحي وآخر 10 دقائق -->
+        <Border Margin="20,18,20,0" Padding="0,14,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel x:Name="Live" Background="Transparent" VerticalAlignment="Center" MinWidth="92">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="Watts" Style="{StaticResource Num}" FontSize="28" FontWeight="SemiBold" Text="–" FlowDirection="LeftToRight"/>
+                <TextBlock Text="واط" FontSize="13" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="6,0,0,5"/>
+              </StackPanel>
+              <TextBlock x:Name="CostLine" FontSize="12.5" Foreground="{DynamicResource Muted}" Text="يبدأ القياس…"/>
             </StackPanel>
-            <TextBlock x:Name="CostLine" Margin="0,0,0,0" FontSize="13.5" Foreground="{DynamicResource Muted}" Text="يبدأ القياس…"/>
-          </StackPanel>
-          <Border x:Name="EstTag" Grid.Column="1" VerticalAlignment="Top" Margin="0,16,0,0" Height="22" CornerRadius="11"
-                  BorderThickness="1" BorderBrush="{DynamicResource LineStrong}" Padding="9,0" Visibility="Collapsed" Background="Transparent">
-            <TextBlock Text="تقدير" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,1"/>
-          </Border>
-        </Grid>
-
-        <local:TraceChart x:Name="Trace" Height="84" Margin="20,10,20,0" FlowDirection="LeftToRight"/>
-
-        <!-- توزيع السحب -->
-        <Grid x:Name="SplitBar" Height="4" Margin="20,12,20,0"/>
+            <local:TraceChart x:Name="Trace" Grid.Column="1" Height="56" Margin="18,0,0,0" Compact="True" FlowDirection="LeftToRight"/>
+          </Grid>
+        </Border>
+        <Grid x:Name="SplitBar" Height="4" Margin="20,14,20,0"/>
         <WrapPanel x:Name="Legend" Margin="20,7,20,0"/>
 
-        <!-- اليوم / الشهر / توقع الشهر -->
+        <!-- الشهر / توقع الشهر -->
         <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,0"/>
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <StackPanel x:Name="KDay" Margin="20,12,8,13">
-            <TextBlock Text="اليوم" Style="{StaticResource Label}"/>
-            <TextBlock x:Name="DayCost" Style="{StaticResource Num}" FontSize="20" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
-            <TextBlock x:Name="DayKwh" Style="{StaticResource Num}" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <StackPanel x:Name="KMon" Margin="20,12,8,13" Background="Transparent">
+            <TextBlock Text="الشهر" Style="{StaticResource Label}"/>
+            <TextBlock x:Name="MonCost" Style="{StaticResource Num}" FontSize="22" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
+            <TextBlock x:Name="MonKwh" Style="{StaticResource Num}" FontSize="12" Foreground="{DynamicResource Muted}"/>
           </StackPanel>
           <Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Line}">
-            <StackPanel x:Name="KMon" Margin="12,12,8,13">
-              <TextBlock Text="الشهر" Style="{StaticResource Label}"/>
-              <TextBlock x:Name="MonCost" Style="{StaticResource Num}" FontSize="20" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
-              <TextBlock x:Name="MonKwh" Style="{StaticResource Num}" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
-            </StackPanel>
-          </Border>
-          <Border Grid.Column="2" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Line}">
-            <StackPanel x:Name="KFc" Margin="12,12,16,13" Background="Transparent">
+            <StackPanel x:Name="KFc" Margin="16,12,20,13" Background="Transparent">
               <TextBlock Text="توقع الشهر" Style="{StaticResource Label}"/>
-              <TextBlock x:Name="FcCost" Style="{StaticResource Num}" FontSize="20" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
-              <TextBlock x:Name="FcSub" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock x:Name="FcCost" Style="{StaticResource Num}" FontSize="22" FontWeight="SemiBold" Margin="0,1,0,0" Text="–"/>
+              <TextBlock x:Name="FcSub" FontSize="12" Foreground="{DynamicResource Muted}"/>
             </StackPanel>
           </Border>
         </Grid>
         <Border Height="1" Background="{DynamicResource Line}"/>
 
         <!-- البرامج / آخر 14 يوم -->
-        <Border Margin="20,14,20,0" Padding="3" CornerRadius="17" BorderThickness="1" BorderBrush="{DynamicResource Line}">
+        <Border Margin="20,14,20,0" Padding="3" CornerRadius="17" Background="{DynamicResource Track}">
           <UniformGrid Columns="3">
             <RadioButton x:Name="SegApps" Content="البرامج" IsChecked="True" GroupName="view" Style="{StaticResource Seg}"/>
             <RadioButton x:Name="SegHours" Content="اليوم" GroupName="view" Style="{StaticResource Seg}"/>
@@ -138,7 +133,7 @@
           <StackPanel Margin="0,18,0,0">
             <TextBlock Text="ساعات الكهربا باليوم" Style="{StaticResource Label}" Margin="0,0,0,6"
                        ToolTip="للتوقع. «تلقائي» بيحسب من أيامك الماضية"/>
-            <Border Padding="3" CornerRadius="17" BorderThickness="1" BorderBrush="{DynamicResource Line}">
+            <Border Padding="3" CornerRadius="17" Background="{DynamicResource Track}">
               <UniformGrid x:Name="FHours" Columns="6">
                 <RadioButton Content="تلقائي" Tag="0" GroupName="hrs" Style="{StaticResource Seg}"/>
                 <RadioButton Content="4" Tag="4" GroupName="hrs" Style="{StaticResource Seg}" FontFamily="{StaticResource NumFont}"/>

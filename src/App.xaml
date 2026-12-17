@@ -9,7 +9,11 @@
     <FontFamily x:Key="NumFont">Bahnschrift, Segoe UI</FontFamily>
 
     <!-- الألوان: Theme.cs بيبدّلها حسب وضع ويندوز (فاتح/داكن) -->
-    <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Surface" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="AccentText" Color="#8A5A00"/>
+    <SolidColorBrush x:Key="Bar" Color="#C8CCD1"/>
+    <SolidColorBrush x:Key="Track" Color="#EDEDED"/>
+    <SolidColorBrush x:Key="Selected" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="Raised" Color="#F6F8FA"/>
     <SolidColorBrush x:Key="Ink" Color="#17202B"/>
     <SolidColorBrush x:Key="Muted" Color="#5D6B7A"/>
@@ -32,7 +36,7 @@
       <Setter Property="Control.Template">
         <Setter.Value>
           <ControlTemplate>
-            <Border Margin="-3" BorderThickness="2" CornerRadius="8" BorderBrush="{DynamicResource Accent}"/>
+            <Border Margin="-3" BorderThickness="2" CornerRadius="8" BorderBrush="{DynamicResource AccentText}"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -129,13 +133,14 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="b" Background="Transparent" CornerRadius="14">
+            <Border x:Name="b" Background="Transparent" CornerRadius="14" BorderThickness="1" BorderBrush="Transparent">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                <Setter TargetName="b" Property="Background" Value="{DynamicResource Selected}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Line}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
               </Trigger>
@@ -162,7 +167,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentText}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -199,7 +204,7 @@
     </Style>
 
     <Style TargetType="Hyperlink">
-      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
       <Setter Property="TextDecorations" Value="{x:Null}"/>
       <Style.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger>

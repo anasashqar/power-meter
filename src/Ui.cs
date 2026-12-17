@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Draw = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -110,19 +111,22 @@ namespace PowerMeter
             {
                 var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); r[k] = b;
             }
+            // الكهرماني = الكهربا الشغّالة (الخط الحي، الشحن، القابس). الفلوس بلون الحبر. الأحمر للتنبيه بس.
             if (!Dark)
             {
-                S("Surface", "#FFFFFF"); S("Raised", "#F6F8FA"); S("Ink", "#17202B"); S("Muted", "#5D6B7A");
-                S("Line", "#1A17202B"); S("LineStrong", "#5517202B"); S("Hover", "#0F17202B"); S("Edge", "#3317202B");
-                S("Accent", "#0E7C86"); S("AccentInk", "#FFFFFF"); S("AccentSoft", "#1F0E7C86"); S("AccentMid", "#660E7C86");
-                S("Warn", "#B86E00"); S("CCpu", "#0E7C86"); S("CGpu", "#B4535C"); S("COth", "#8496AA"); S("CChg", "#4C9A5F");
+                S("Surface", "#FAFAFA"); S("Raised", "#F0F0F0"); S("Ink", "#1B1C1E"); S("Muted", "#6A6E75");
+                S("Line", "#17000000"); S("LineStrong", "#3D000000"); S("Hover", "#0F000000"); S("Edge", "#2E000000");
+                S("Accent", "#E39B0B"); S("AccentText", "#8A5A00"); S("AccentInk", "#1B1C1E"); S("AccentSoft", "#26E39B0B"); S("AccentMid", "#8CE39B0B");
+                S("Warn", "#C0392B"); S("Bar", "#C8CCD1"); S("Track", "#EDEDED"); S("Selected", "#FFFFFF");
+                S("CCpu", "#E39B0B"); S("CGpu", "#8B6FCB"); S("COth", "#A3ABB5"); S("CChg", "#3E9B5F");
             }
             else
             {
-                S("Surface", "#1C232B"); S("Raised", "#222A33"); S("Ink", "#E6EBF0"); S("Muted", "#93A0AD");
-                S("Line", "#1FE6EBF0"); S("LineStrong", "#61E6EBF0"); S("Hover", "#14E6EBF0"); S("Edge", "#2EFFFFFF");
-                S("Accent", "#3FB6BF"); S("AccentInk", "#0B1519"); S("AccentSoft", "#2B3FB6BF"); S("AccentMid", "#703FB6BF");
-                S("Warn", "#F0A53A"); S("CCpu", "#3FB6BF"); S("CGpu", "#E0807A"); S("COth", "#8DA2B8"); S("CChg", "#6FBF7B");
+                S("Surface", "#202020"); S("Raised", "#2A2A2A"); S("Ink", "#F2F2F2"); S("Muted", "#A6A6A6");
+                S("Line", "#1AFFFFFF"); S("LineStrong", "#4DFFFFFF"); S("Hover", "#12FFFFFF"); S("Edge", "#2EFFFFFF");
+                S("Accent", "#FFB938"); S("AccentText", "#FFC965"); S("AccentInk", "#1B1B1B"); S("AccentSoft", "#2EFFB938"); S("AccentMid", "#80FFB938");
+                S("Warn", "#FF7B6B"); S("Bar", "#565B61"); S("Track", "#2C2C2C"); S("Selected", "#3D3D3D");
+                S("CCpu", "#FFB938"); S("CGpu", "#A891E8"); S("COth", "#8F99A5"); S("CChg", "#5CC47E");
             }
             Changed?.Invoke();
         }
@@ -135,10 +139,28 @@ namespace PowerMeter
     {
         static readonly int[] Steps = { 20, 40, 60, 80, 100, 150, 200, 300, 400, 600, 800, 1000 };
         const double Window = 600, Gap = 40;
-        List<Pt> pts = new List<Pt>(); double now, ymax;
+        List<Pt> pts = new List<Pt>(); double now, ymax; bool live;
+        public bool Compact { get; set; }            // بدون عناوين: شريط حي جنب الرقم
+        // نبضة خفيفة حول آخر نقطة: يعني القياس شغّال هلأ (بتوقف لو النافذة مسكّرة أو الحركة مطفية بويندوز)
+        readonly DispatcherTimer pulse = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
 
-        public TraceChart() { Theme.Changed += InvalidateVisual; }
-        public void Set(List<Pt> points, double t) { pts = points; now = t; InvalidateVisual(); }
+        public TraceChart()
+        {
+            Theme.Changed += InvalidateVisual;
+            pulse.Tick += (s, e) => InvalidateVisual();
+            IsVisibleChanged += (s, e) => Pulse();
+        }
+        public void Set(List<Pt> points, double t)
+        {
+            pts = points; now = t;
+            live = pts.Count > 0 && t - pts[pts.Count - 1].T < Gap && !pts[pts.Count - 1].Bat;
+            Pulse(); InvalidateVisual();
+        }
+        void Pulse()
+        {
+            bool on = IsVisible && live && SystemParameters.ClientAreaAnimation;
+            if (on && !pulse.IsEnabled) pulse.Start(); else if (!on && pulse.IsEnabled) pulse.Stop();
+        }
 
         // الأرقام لاتينية زي باقي البرنامج. النص RTL: نقطة الرسم هي طرفه اليمين
         FormattedText Text(string s, Brush b, double size = 11.5) =>
@@ -151,7 +173,7 @@ namespace PowerMeter
             double W = ActualWidth, H = ActualHeight;
             if (W <= 0 || H <= 0) return;
             Brush accent = Theme.B("Accent"), soft = Theme.B("AccentSoft"), muted = Theme.B("Muted"), surface = Theme.B("Surface");
-            const double top = 18, bottom = 18;
+            double top = Compact ? 6 : 18, bottom = Compact ? 1 : 18;
             double t0 = now - Window;
             double X(double t) => W - (t - t0) / Window * W;
             var p = pts.Where(q => q.T >= t0 - Gap).ToList();
@@ -163,12 +185,17 @@ namespace PowerMeter
             double Y(double v) => H - bottom - Math.Min(v, ymax) / ymax * (H - top - bottom);
 
             double yTop = Math.Round(Y(ymax)) + 0.5, yBase = Math.Round(Y(0)) + 0.5;
+            if (Compact) dc.DrawLine(new Pen(Theme.B("Line"), 1), new Point(0, yBase), new Point(W, yBase));
+            else
+            {
             dc.DrawLine(new Pen(Theme.B("Line"), 1), new Point(0, yTop), new Point(W, yTop));
             dc.DrawLine(new Pen(Theme.B("LineStrong"), 1), new Point(0, yBase), new Point(W, yBase));
             var lt = Text(ymax.ToString(CultureInfo.InvariantCulture) + " واط", muted); dc.DrawText(lt, new Point(W, yTop - lt.Height - 1));
             var l0 = Text("الآن", muted); dc.DrawText(l0, new Point(l0.Width, H - l0.Height + 2));
             var l1 = Text("قبل 10 دقائق", muted); dc.DrawText(l1, new Point(W, H - l1.Height + 2));
+            }
 
+            if (p.Count == 0 && Compact) return;
             if (p.Count == 0)
             {
                 var m = Text("يبدأ القياس…", muted, 13); dc.DrawText(m, new Point((W + m.Width) / 2, (top + yBase - m.Height) / 2));
@@ -211,7 +238,16 @@ namespace PowerMeter
             dc.Pop();
             var last = p[p.Count - 1];
             if (now - last.T < Gap)
-                dc.DrawEllipse(last.Bat ? muted : accent, new Pen(surface, 2), new Point(Math.Max(4, X(last.T)), Y(last.W)), 3.6, 3.6);
+            {
+                var head = new Point(Math.Max(4, X(last.T)), Y(last.W));
+                if (live && pulse.IsEnabled)
+                {
+                    double ph = (Environment.TickCount % 1800) / 1800.0;
+                    var ring = new SolidColorBrush(((SolidColorBrush)accent).Color) { Opacity = 0.5 * (1 - ph) };
+                    dc.DrawEllipse(null, new Pen(ring, 1.5), head, 3.6 + 7 * ph, 3.6 + 7 * ph);
+                }
+                dc.DrawEllipse(last.Bat ? muted : accent, new Pen(surface, 2), head, 3.6, 3.6);
+            }
         }
     }
 
@@ -262,7 +298,7 @@ namespace PowerMeter
             var ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             var tf = new Typeface((FontFamily)Application.Current.Resources["NumFont"], FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var tfB = new Typeface((FontFamily)Application.Current.Resources["NumFont"], FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-            Brush mid = Theme.B("AccentMid"), acc = Theme.B("Accent"), muted = Theme.B("Muted"), ink = Theme.B("Ink"), line = Theme.B("LineStrong");
+            Brush mid = Theme.B("AccentMid"), acc = Theme.B("Accent"), muted = Theme.B("Muted"), ink = Theme.B("Ink"), line = Theme.B("LineStrong"), bar = Theme.B("Bar");
             var faded = new SolidColorBrush(((SolidColorBrush)muted).Color) { Opacity = 0.45 }; faded.Freeze();
             var stripes = new LinearGradientBrush
             {
@@ -284,7 +320,7 @@ namespace PowerMeter
                     double h = Math.Max(2, d.Wh / max * (area - 4));
                     var r = new Rect(Math.Round(x), Math.Round(area - h), Math.Max(1, Math.Round(w)), Math.Round(h));
                     if (d.Current) { dc.DrawRectangle(stripes, null, r); dc.DrawRectangle(acc, null, new Rect(r.X, r.Y, r.Width, Math.Min(2, r.Height))); }
-                    else dc.DrawRectangle(mid, null, r);
+                    else dc.DrawRectangle(bar, null, r);
                 }
                 if (d.ShowLabel)
                 {
@@ -343,7 +379,7 @@ namespace PowerMeter
             if (key == lastKey) return;
             lastKey = key;
             int size = Forms.SystemInformation.SmallIconSize.Width;
-            Draw.Color ink = warn ? (light ? Draw.Color.FromArgb(184, 110, 0) : Draw.Color.FromArgb(240, 165, 58))
+            Draw.Color ink = warn ? (light ? Draw.Color.FromArgb(192, 57, 43) : Draw.Color.FromArgb(255, 123, 107))
                 : light ? Draw.Color.FromArgb(dim ? 130 : 255, 23, 32, 43) : Draw.Color.FromArgb(dim ? 150 : 255, 255, 255, 255);
             using (var bmp = new Draw.Bitmap(size, size))
             using (var g = Draw.Graphics.FromImage(bmp))

@@ -140,11 +140,11 @@ namespace PowerMeter
         }
 
         /* المبلغ: الرقم بخطه، والعملة أصغر وباهتة */
-        void Money(TextBlock tb, double x, string cur)
+        void Money(TextBlock tb, double x, string cur, double unit = 0.64)
         {
             tb.Inlines.Clear();
             tb.Inlines.Add(new Run(Fmt.Cost(x)));
-            var u = new Run(" " + cur) { FontSize = Math.Round(tb.FontSize * 0.68), FontWeight = FontWeights.Normal };
+            var u = new Run(" " + cur) { FontSize = Math.Round(tb.FontSize * unit), FontWeight = FontWeights.Normal };
             u.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             tb.Inlines.Add(u);
         }
@@ -199,18 +199,18 @@ namespace PowerMeter
                 CostLine.Inlines.Add(new Run(Fmt.Cost(total / 1000 * s.Price)) { Foreground = Theme.B("Ink"), FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("NumFont") });
                 CostLine.Inlines.Add(new Run(" " + cur));
                 CostLine.Inlines.Add(new Run(" بالساعة"));
-                if (high) CostLine.Inlines.Add(new Run("  ·  سحب عالي") { Foreground = Theme.B("Warn") });
             }
-            bool showEst = !start && !onBat && (acc == "approx" || acc == "good");   // على البطارية القراءة مقاسة
-            EstTag.Visibility = showEst ? Visibility.Visible : Visibility.Collapsed;
-            EstTag.ToolTip = note;
+            // الدقّة بتلميح: على البطارية القراءة مقاسة، وعلى الشاحن تقدير
+            Live.ToolTip = start || stale ? null : onBat ? "مقاس من البطارية" : high ? "سحب عالي\nتقدير: " + note : "تقدير: " + note;
 
             Trace.Set(pts, now);
+            var tp = pts.Where(p => p.T >= now - 600).ToList();
+            Trace.ToolTip = tp.Count > 1 ? "آخر 10 دقائق\nأعلى " + Fmt.LRE + Fmt.W(tp.Max(p => p.W)) + Fmt.PDF + " واط، وأقل " + Fmt.LRE + Fmt.W(tp.Min(p => p.W)) + Fmt.PDF + " واط" : null;
             Split(start || stale ? 0 : cpu, gpu, start || stale ? 0 : oth, chg);
 
             // الأرقام التلاتة
             double dayCost = sum.TodayWh / 1000 * s.Price, monCost = sum.MonthWh / 1000 * s.Price;
-            Money(DayCost, dayCost, cur);
+            Money(DayCost, dayCost, cur, 0.42);
             Money(MonCost, monCost, cur);
             Sub(DayKwh, KDay, sum.TodayWh, dayCost, s.DailyBudget, "ميزانية اليوم",
                 sum.TodayWh > 0 ? "متوسط " + Fmt.LRE + Fmt.W(sum.TodayAvgW) + Fmt.PDF + " واط، وأعلى " + Fmt.LRE + Fmt.W(sum.TodayPeak) + Fmt.PDF + " واط" : null);
@@ -354,7 +354,7 @@ namespace PowerMeter
                 Grid.SetRow(bar, 1); Grid.SetColumn(bar, 1); Grid.SetColumnSpan(bar, 2);
                 r.Fill = new ColumnDefinition(); r.Rest = new ColumnDefinition();
                 bar.ColumnDefinitions.Add(r.Fill); bar.ColumnDefinitions.Add(r.Rest);
-                var f = new Border(); f.SetResourceReference(Border.BackgroundProperty, "Accent");
+                var f = new Border(); f.SetResourceReference(Border.BackgroundProperty, "Bar");
                 var t = new Border(); t.SetResourceReference(Border.BackgroundProperty, "Line"); Grid.SetColumn(t, 1);
                 bar.Children.Add(f); bar.Children.Add(t);
 
